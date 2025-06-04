@@ -1,0 +1,66 @@
+.chatroom {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border-left: 1px solid #ddd;
+  background: #fff;
+  width: 100%;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  padding: 1rem;
+  border-bottom: 1px solid #ddd;
+  background: #f5f6f8;
+
+  h3 {
+    margin: 0;
+  }
+
+  button {
+    background: none;
+    font-size: 1.5rem;
+    border: none;
+    cursor: pointer;
+  }
+}
+
+.messages {
+  flex: 1;
+  padding: 1rem;
+  overflow-y: auto;
+
+  .message {
+    margin-bottom: 1rem;
+    font-size: 0.95rem;
+  }
+}
+
+.inputArea {
+  display: flex;
+  border-top: 1px solid #ddd;
+  padding: 1rem;
+
+  input {
+    flex: 1;
+    padding: 0.5rem 1rem;
+    font-size: 1rem;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    margin-right: 0.5rem;
+  }
+
+  button {
+    padding: 0.5rem 1.2rem;
+    background: #4b6cb7;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+
+    &:hover {
+      background: #3f51b5;
+    }
+  }
+}

@@ -1,0 +1,158 @@
+.dashboard {
+  display: flex;
+  height: 100vh;
+  font-family: 'Segoe UI', sans-serif;
+  background: #f5f6f8;
+}
+
+.sidebar {
+  width: 240px;
+  background: #fff;
+  border-right: 1px solid #ddd;
+  padding: 2rem 1.5rem;
+
+  h2 {
+    margin-bottom: 2rem;
+    font-size: 1.3rem;
+    color: #4b6cb7;
+  }
+
+  ul {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+
+    li {
+      font-size: 1rem;
+      color: #333;
+      cursor: pointer;
+      padding: 0.5rem 0.75rem;
+      border-radius: 6px;
+      transition: background 0.2s ease;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+
+      &:hover {
+        background: #f0f0f0;
+      }
+    }
+  }
+}
+
+.badge {
+  background: red;
+  color: white;
+  font-size: 0.75rem;
+  padding: 2px 6px;
+  border-radius: 999px;
+  margin-left: 8px;
+  min-width: 20px;
+  text-align: center;
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.header {
+  background: #fff;
+  padding: 1rem 2rem;
+  border-bottom: 1px solid #ddd;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  span {
+    font-size: 1rem;
+    font-weight: 500;
+  }
+
+  button {
+    padding: 0.5rem 1rem;
+    background: #4b6cb7;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+
+    &:hover {
+      background: #3f51b5;
+    }
+  }
+}
+
+.splitPanel {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+.workspace {
+  flex: 1;
+  padding: 2rem;
+  overflow-y: auto;
+  background: #f8f9fb;
+
+  h1 {
+    font-size: 1.8rem;
+    margin-bottom: 1.5rem;
+    color: #2c2c2c;
+  }
+
+  .tools {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 2rem;
+
+    div {
+      background: #ffffff;
+      padding: 1.2rem;
+      border-radius: 10px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+      flex: 1;
+      text-align: center;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.3s;
+
+      &:hover {
+        background: #eef0f3;
+      }
+    }
+  }
+
+  .recentSection {
+    margin-top: 1rem;
+
+    h3 {
+      margin-top: 1.5rem;
+      font-size: 1.2rem;
+      color: #444;
+    }
+
+    ul {
+      margin-top: 0.5rem;
+      padding-left: 1rem;
+
+      li {
+        margin-bottom: 0.75rem;
+        font-size: 0.95rem;
+        color: #555;
+      }
+    }
+  }
+}
+
+.chatroomPane {
+  width: 400px;
+  border-left: 1px solid #ddd;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}

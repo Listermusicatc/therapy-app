@@ -1,0 +1,82 @@
+.authContainer {
+  max-width: 450px;
+  margin: 100px auto;
+  padding: 2.5rem;
+  background: #ffffff;
+  color: #333333;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+  font-family: 'Segoe UI', sans-serif;
+  border: 1px solid #ddd;
+  transition: all 0.3s ease;
+
+  h2 {
+    text-align: center;
+    font-size: 1.75rem;
+    margin-bottom: 2rem;
+  }
+
+  form {
+    display: flex;
+    flex-direction: column;
+
+    input,
+    select {
+      padding: 0.75rem 1rem;
+      margin-bottom: 1.2rem;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 1rem;
+      background: #fafafa;
+      transition: border-color 0.3s ease;
+
+      &:focus {
+        outline: none;
+        border-color: #4b6cb7;
+        background: #fff;
+      }
+    }
+
+    label {
+      font-size: 0.9rem;
+      margin-bottom: 0.5rem;
+    }
+
+    button[type='submit'] {
+      background-color: #4b6cb7;
+      color: white;
+      padding: 0.75rem 1rem;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background-color 0.3s ease;
+
+      &:hover {
+        background-color: #3f51b5;
+      }
+    }
+  }
+
+  p {
+    text-align: center;
+    margin-top: 1rem;
+
+    button {
+      background: none;
+      border: none;
+      color: #4b6cb7;
+      font-weight: bold;
+      font-size: 0.95rem;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+  }
+
+  .error {
+    color: red;
+    margin-top: 1rem;
+    text-align: center;
+  }
+}

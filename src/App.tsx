@@ -18,10 +18,8 @@ function App() {
         <Route path="/chatrooms" element={<Chatrooms />} />
         <Route path="/therapists" element={<Therapists />} />
         <Route path="/videoSession" element={<VideoSession />} />
-        <Route path="/appointsments" element={<Appointments />} />
-         <Route path="/journal" element={<Journal />} />
-        
-       
+        <Route path="/appointments" element={<Appointments />} />
+        <Route path="/journal" element={<Journal />} />
       </Routes>
     </Router>
   );

@@ -1,57 +1,34 @@
 .layout {
   display: flex;
   height: 100vh;
-  font-family: 'Segoe UI', sans-serif;
-}
-
-.sidebar {
-  width: 240px;
-  background: #fff;
-  border-right: 1px solid #ddd;
-  padding: 2rem 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-
-  h2 {
-    color: #4b6cb7;
-    font-size: 1.3rem;
-  }
-
-  ul {
-    list-style: none;
-    padding: 0;
-
-    li {
-      margin-bottom: 1rem;
-      padding: 0.5rem 0.75rem;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: background 0.2s;
-
-      &:hover {
-        background: #f0f0f0;
-      }
-    }
-  }
 }
 
 .main {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  background: #f5f6f8;
-}
-
-.topbar {
-  padding: 1rem 2rem;
-  background: #fff;
-  border-bottom: 1px solid #ddd;
-  font-weight: 500;
-}
-
-.content {
+  margin-left: 250px; /* Sidebar width */
   padding: 2rem;
-  flex: 1;
   overflow-y: auto;
+  background-color: #f9fafb;
+}
+
+/* Optional: Center Spinner */
+.spinnerContainer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+}
+
+.loader {
+  border: 8px solid #f3f3f3;
+  border-top: 8px solid #4b6cb7;
+  border-radius: 50%;
+  width: 60px;
+  height: 60px;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
 }

@@ -1,63 +1,6 @@
-.dashboard {
-  display: flex;
-  height: 100vh;
-  font-family: 'Segoe UI', sans-serif;
-  background: #f5f6f8;
-}
-
-.sidebar {
-  width: 240px;
-  background: #fff;
-  border-right: 1px solid #ddd;
-  padding: 2rem 1.5rem;
-
-  h2 {
-    margin-bottom: 2rem;
-    font-size: 1.3rem;
-    color: #4b6cb7;
-  }
-
-  ul {
-    list-style: none;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 1.2rem;
-
-    li {
-      font-size: 1rem;
-      color: #333;
-      cursor: pointer;
-      padding: 0.5rem 0.75rem;
-      border-radius: 6px;
-      transition: background 0.2s ease;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-
-      &:hover {
-        background: #f0f0f0;
-      }
-    }
-  }
-}
-
-.badge {
-  background: red;
-  color: white;
-  font-size: 0.75rem;
-  padding: 2px 6px;
-  border-radius: 999px;
-  margin-left: 8px;
-  min-width: 20px;
-  text-align: center;
-}
-
-.main {
-  flex: 1;
+.dashboardPage {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
 }
 
 .header {
@@ -87,35 +30,30 @@
   }
 }
 
-.splitPanel {
-  display: flex;
-  flex: 1;
-  overflow: hidden;
-}
-
 .workspace {
   flex: 1;
-  padding: 2rem;
-  overflow-y: auto;
-  background: #f8f9fb;
+  padding: 2rem 0;
+  background: #f9fafb;
 
   h1 {
-    font-size: 1.8rem;
-    margin-bottom: 1.5rem;
-    color: #2c2c2c;
+    font-size: 2.5rem;
+    text-align: center;
+    margin-bottom: 2rem;
+    color: #4b6cb7;
   }
 
   .tools {
     display: flex;
-    gap: 1rem;
+    gap: 1.5rem;
     margin-bottom: 2rem;
+    justify-content: center;
 
     div {
       background: #ffffff;
-      padding: 1.2rem;
-      border-radius: 10px;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
-      flex: 1;
+      padding: 1.5rem;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+      flex: 0 0 200px;
       text-align: center;
       font-weight: 500;
       cursor: pointer;
@@ -128,31 +66,24 @@
   }
 
   .recentSection {
-    margin-top: 1rem;
+    margin-top: 2rem;
+    padding: 0 2rem;
 
     h3 {
       margin-top: 1.5rem;
-      font-size: 1.2rem;
+      font-size: 1.5rem;
       color: #444;
     }
 
     ul {
-      margin-top: 0.5rem;
+      margin-top: 1rem;
       padding-left: 1rem;
 
       li {
-        margin-bottom: 0.75rem;
-        font-size: 0.95rem;
+        margin-bottom: 1rem;
+        font-size: 1rem;
         color: #555;
       }
     }
   }
-}
-
-.chatroomPane {
-  width: 400px;
-  border-left: 1px solid #ddd;
-  background: #fff;
-  display: flex;
-  flex-direction: column;
 }

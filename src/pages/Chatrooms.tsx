@@ -2,23 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import Layout from '../components/Layout';
-import ChatroomPanel from '../components/ChatroomPanel';
 import styles from '../styles/Chatrooms.module.scss';
 
 const Chatrooms = () => {
-  const [chatrooms, setChatrooms] = useState<{ id: string; name: string; description?: string }[]>([]);
-  const [selectedChatroom, setSelectedChatroom] = useState<string | null>(null);
+  const [chatrooms, setChatrooms] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchChatrooms = async () => {
       const snapshot = await getDocs(collection(db, 'chatrooms'));
-      const rooms = snapshot.docs.map(doc => ({
-        id: doc.id,
-        name: doc.data().name || doc.id,
-        description: doc.data().description || '',
-      }));
-      setChatrooms(rooms);
+      const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      setChatrooms(docs);
       setLoading(false);
     };
     fetchChatrooms();
@@ -27,35 +21,24 @@ const Chatrooms = () => {
   return (
     <Layout>
       <div className={styles.chatroomsPage}>
-        <h1>Explore Chatrooms</h1>
-        <p>Select a space to join conversations, get support, or share anonymously.</p>
+        <h1>Available Chatrooms</h1>
+        <p>Join conversations on different topics.</p>
 
-        <div className={styles.panelLayout}>
-          {loading ? (
-            <p className={styles.status}>Loading chatrooms...</p>
-          ) : chatrooms.length === 0 ? (
-            <p className={styles.status}>No chatrooms available.</p>
-          ) : (
-            <div className={styles.grid}>
-              {chatrooms.map(room => (
-                <div className={styles.card} key={room.id}>
-                  <h3>{room.name}</h3>
-                  <p>{room.description}</p>
-                  <button onClick={() => setSelectedChatroom(room.id)}>Join Chatroom</button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {selectedChatroom && (
-            <aside className={styles.chatroomPane}>
-              <ChatroomPanel
-                roomId={selectedChatroom}
-                onClose={() => setSelectedChatroom(null)}
-              />
-            </aside>
-          )}
-        </div>
+        {loading ? (
+          <p className={styles.status}>Loading chatrooms...</p>
+        ) : chatrooms.length === 0 ? (
+          <p className={styles.status}>No chatrooms available.</p>
+        ) : (
+          <div className={styles.grid}>
+            {chatrooms.map((room) => (
+              <div key={room.id} className={styles.chatroomCard}>
+                <h2>{room.name}</h2>
+                <p>{room.description || 'No description'}</p>
+                <button>Join Chatroom</button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </Layout>
   );

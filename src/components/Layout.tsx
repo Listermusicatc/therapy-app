@@ -1,41 +1,51 @@
-import React from 'react';
+import { useEffect, useState } from 'react';
+import { auth, db } from '../firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { onAuthStateChanged } from 'firebase/auth';
 import { useNavigate } from 'react-router-dom';
+import ClientSidebar from './ClientSidebar';
+import TherapistSidebar from './TherapistSidebar';
 import styles from '../styles/Layout.module.scss';
 
-type LayoutProps = {
-  children: React.ReactNode;
-  sidebarContent?: React.ReactNode;
-  topBarContent?: React.ReactNode;
-};
-
-const Layout: React.FC<LayoutProps> = ({ children, sidebarContent, topBarContent }) => {
+const Layout = ({ children }: { children: React.ReactNode }) => {
+  const [role, setRole] = useState<string | null>(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        const userRef = doc(db, 'users', user.uid);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+          const userData = userSnap.data();
+          if (userData.role) {
+            setRole(userData.role);
+          } else {
+            setRole('user');
+          }
+        } else {
+          setRole('user');
+        }
+      } else {
+        navigate('/login');
+      }
+    });
+
+    return () => unsubscribe();
+  }, [navigate]);
+
+  if (role === null) {
+    return (
+      <div className={styles.spinnerContainer}>
+        <div className={styles.loader}></div>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.layout}>
-      <aside className={styles.sidebar}>
-        {sidebarContent ?? (
-          <>
-            <h2>TherapyApp</h2>
-            <ul>
-              <li onClick={() => navigate('/dashboard')}>🏠 Dashboard</li>
-              <li onClick={() => navigate('/chatrooms')}>💬 Chatrooms</li>
-              <li onClick={() => navigate('/therapists')}>🧑‍⚕️ Therapists</li>
-              <li onClick={() => navigate('/journal')}>📔 Journal</li>
-            </ul>
-          </>
-        )}
-      </aside>
-
-      <main className={styles.main}>
-        <header className={styles.topbar}>
-          {topBarContent ?? <span>Welcome back</span>}
-        </header>
-
-        <section className={styles.content}>
-          {children}
-        </section>
-      </main>
+      {role === 'therapist' ? <TherapistSidebar /> : <ClientSidebar />}
+      <main className={styles.main}>{children}</main>
     </div>
   );
 };

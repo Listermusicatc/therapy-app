@@ -1,26 +1,32 @@
 .therapistsPage {
-  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 
   h1 {
-    font-size: 2rem;
-    margin-bottom: 0.5rem;
+    font-size: 2.5rem;
+    margin-bottom: 1rem;
+    color: #4b6cb7;
   }
 
   p {
-    margin-bottom: 1.5rem;
-    color: #555;
+    text-align: center;
+    color: #666;
+    margin-bottom: 2rem;
   }
-}
 
-.status {
-  font-size: 1rem;
-  color: #888;
-  text-align: center;
-  padding: 2rem 0;
-}
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 2rem;
+    width: 100%;
+    max-width: 1200px;
+    padding: 0 1rem;
+  }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1.5rem;
+  .status {
+    font-size: 1.2rem;
+    color: #777;
+    margin-top: 2rem;
+  }
 }

@@ -1,19 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { collection, addDoc, query, orderBy, onSnapshot, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
-import {
-  collection,
-  addDoc,
-  onSnapshot,
-  query,
-  orderBy,
-  Timestamp,
-} from 'firebase/firestore';
 import styles from '../styles/ChatroomPanel.module.scss';
 
-type ChatroomPanelProps = {
+interface ChatroomPanelProps {
   roomId: string;
   onClose: () => void;
-};
+}
 
 const ChatroomPanel: React.FC<ChatroomPanelProps> = ({ roomId, onClose }) => {
   const [messages, setMessages] = useState<any[]>([]);
@@ -27,6 +20,7 @@ const ChatroomPanel: React.FC<ChatroomPanelProps> = ({ roomId, onClose }) => {
     const unsub = onSnapshot(q, snapshot => {
       setMessages(snapshot.docs.map(doc => doc.data()));
     });
+
     return () => unsub();
   }, [roomId]);
 
@@ -45,7 +39,7 @@ const ChatroomPanel: React.FC<ChatroomPanelProps> = ({ roomId, onClose }) => {
   return (
     <div className={styles.chatroom}>
       <div className={styles.header}>
-        <h3>💬 {roomId.charAt(0).toUpperCase() + roomId.slice(1)} Chatroom</h3>
+        <h3>💬 Chatroom</h3>
         <button onClick={onClose}>×</button>
       </div>
       <div className={styles.messages}>

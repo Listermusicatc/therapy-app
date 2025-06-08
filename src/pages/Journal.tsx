@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { collection, getDocs, query, orderBy, addDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import Layout from '../components/Layout';
-import JournalEntryCard from '../components/JournalEntryCard';
 import Calendar from 'react-calendar';
 import 'react-calendar/dist/Calendar.css';
+import JournalEntryCard from '../components/JournalEntryCard';
 import styles from '../styles/Journal.module.scss';
 
 const Journal = () => {
@@ -44,7 +44,7 @@ const Journal = () => {
       setNewTitle('');
       setNewContent('');
       setShowModal(false);
-      window.location.reload(); // quick refresh
+      window.location.reload(); // Quick refresh after adding
     }
   };
 
@@ -72,18 +72,21 @@ const Journal = () => {
         <p>Write and reflect on your personal journey.</p>
 
         <div className={styles.calendarContainer}>
-        <Calendar
-          onChange={(date) => {
-           if (date instanceof Date) {
-           setSelectedDate(date);
-         }
-     }}
-       value={selectedDate}
-       tileClassName={tileClassName}
-     />
-    </div>
+          <Calendar
+            onChange={(date) => {
+              if (date instanceof Date) {
+                setSelectedDate(date);
+              }
+            }}
+            value={selectedDate}
+            tileClassName={tileClassName}
+          />
+        </div>
 
-        <button className={styles.newEntryButton} onClick={() => setShowModal(true)}>+ New Entry</button>
+        {/* Floating + Button */}
+        <button className={styles.newEntryButton} onClick={() => setShowModal(true)}>
+          +
+        </button>
 
         {loading ? (
           <p className={styles.status}>Loading entries...</p>

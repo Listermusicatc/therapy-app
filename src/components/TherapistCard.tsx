@@ -10,11 +10,12 @@ interface TherapistCardProps {
     bio?: string;
     available?: boolean;
   };
+  onClick: () => void; // ✅ Moved outside therapist
 }
 
-const TherapistCard: React.FC<TherapistCardProps> = ({ therapist }) => {
+const TherapistCard: React.FC<TherapistCardProps> = ({ therapist, onClick }) => {
   return (
-    <div className={styles.card}>
+    <div className={styles.card} onClick={onClick}>
       <img
         src={therapist.avatar || 'https://via.placeholder.com/100'}
         alt={therapist.name}

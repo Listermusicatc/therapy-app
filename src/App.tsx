@@ -7,6 +7,8 @@ import Therapists from './pages/Therapists';
 import VideoSession from './pages/VideoSession';
 import Appointments from './pages/Appointments';
 import Journal from './pages/Journal';
+import Booking from './pages/Booking';
+import TherapistDashboard from './pages/TherapistDashboard';
 
 function App() {
   return (
@@ -20,6 +22,8 @@ function App() {
         <Route path="/videoSession" element={<VideoSession />} />
         <Route path="/appointments" element={<Appointments />} />
         <Route path="/journal" element={<Journal />} />
+        <Route path="/book/:therapistId" element={<Booking />} />
+        <Route path="/therapist/dashboard" element={<TherapistDashboard />} />
       </Routes>
     </Router>
   );

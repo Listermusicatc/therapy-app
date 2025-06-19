@@ -1,0 +1,56 @@
+.bookingPage {
+  padding: 2rem;
+  max-width: 500px;
+  margin: 0 auto;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+  margin-top: 3rem;
+}
+
+h1 {
+  text-align: center;
+  color: #4b6cb7;
+  margin-bottom: 2rem;
+}
+
+.bookingForm {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    font-size: 1rem;
+    color: #444;
+
+    input {
+      margin-top: 0.5rem;
+      padding: 0.75rem;
+      font-size: 1rem;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+    }
+  }
+
+  button {
+    padding: 0.9rem;
+    background: #4b6cb7;
+    color: #fff;
+    font-size: 1.1rem;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.3s;
+
+    &:hover {
+      background: #3f51b5;
+    }
+
+    &:disabled {
+      background: #999;
+      cursor: not-allowed;
+    }
+  }
+}

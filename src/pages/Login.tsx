@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { auth, db } from '../firebase';
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
 } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
+import { auth, db } from '../firebase';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
 import styles from '../styles/Login.module.scss';
 
 const Login = () => {
@@ -16,29 +16,58 @@ const Login = () => {
   const [role, setRole] = useState('user');
   const [anonymous, setAnonymous] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setLoading(true);
+
     try {
       if (isSignUp) {
         if (password !== confirmPassword) {
-          setErrorMsg("Passwords don't match");
+          setErrorMsg("Passwords don't match.");
+          setLoading(false);
           return;
         }
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-        await setDoc(doc(db, 'users', userCredential.user.uid), {
+
+        const userCred = await createUserWithEmailAndPassword(auth, email, password);
+        const uid = userCred.user.uid;
+
+        await setDoc(doc(db, 'users', uid), {
           email,
           role,
           anonymous,
         });
+
+        if (role === 'therapist') {
+          navigate('/therapist/profile-setup');
+        } else {
+          navigate('/dashboard');
+        }
       } else {
-        await signInWithEmailAndPassword(auth, email, password);
+        const userCred = await signInWithEmailAndPassword(auth, email, password);
+        const uid = userCred.user.uid;
+
+        const userDoc = await getDoc(doc(db, 'users', uid));
+        const userData = userDoc.exists() ? userDoc.data() : { role: 'user' };
+
+        if (userData.role === 'therapist') {
+          const profileDoc = await getDoc(doc(db, 'therapists', uid));
+          if (profileDoc.exists()) {
+            navigate('/therapist/dashboard');
+          } else {
+            navigate('/therapist/profile-setup');
+          }
+        } else {
+          navigate('/dashboard');
+        }
       }
-      navigate('/dashboard');
     } catch (error: any) {
       setErrorMsg(error.message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -53,6 +82,7 @@ const Login = () => {
           value={email}
           onChange={e => setEmail(e.target.value)}
         />
+
         <input
           type="password"
           placeholder="Password"
@@ -60,6 +90,7 @@ const Login = () => {
           value={password}
           onChange={e => setPassword(e.target.value)}
         />
+
         {isSignUp && (
           <>
             <input
@@ -69,30 +100,33 @@ const Login = () => {
               value={confirmPassword}
               onChange={e => setConfirmPassword(e.target.value)}
             />
+
             <select value={role} onChange={e => setRole(e.target.value)}>
-              <option value="user">User</option>
+              <option value="user">Client</option>
               <option value="therapist">Therapist</option>
             </select>
-            <label>
+
+            <label className={styles.checkbox}>
               <input
                 type="checkbox"
                 checked={anonymous}
                 onChange={e => setAnonymous(e.target.checked)}
-              />{' '}
+              />
               Join Anonymously?
             </label>
           </>
         )}
-        <button type="submit">{isSignUp ? 'Sign Up' : 'Log In'}</button>
+
+        <button type="submit" disabled={loading}>
+          {loading ? 'Please wait...' : isSignUp ? 'Sign Up' : 'Log In'}
+        </button>
+
+        {errorMsg && <p className={styles.error}>{errorMsg}</p>}
       </form>
 
-      {errorMsg && (
-        <p className={styles.error}>{errorMsg}</p>
-      )}
-
-      <p>
+      <p className={styles.toggleText}>
         {isSignUp ? 'Already have an account?' : "Don't have an account?"}{' '}
-        <button onClick={() => setIsSignUp(!isSignUp)}>
+        <button type="button" onClick={() => setIsSignUp(!isSignUp)}>
           {isSignUp ? 'Log In' : 'Sign Up'}
         </button>
       </p>

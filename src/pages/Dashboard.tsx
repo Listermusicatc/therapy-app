@@ -6,8 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import styles from '../styles/Dashboard.module.scss';
 
 const Dashboard = () => {
-  const [userEmail, setUserEmail] = useState('');
-  const [unread, setUnread] = useState({ messages: 0, journal: 0 });
+  const [userName, setUserName] = useState('');
   const [recentMessages, setRecentMessages] = useState<any[]>([]);
   const [recentJournal, setRecentJournal] = useState<any[]>([]);
   const navigate = useNavigate();
@@ -15,20 +14,11 @@ const Dashboard = () => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
-        setUserEmail(user.email || 'Anonymous');
+        const userRef = doc(db, 'users', user.uid);
+        const snap = await getDoc(userRef);
+        setUserName(snap.exists() ? snap.data().name || user.email : user.email);
 
-        // Get unread counts
-        const metaRef = doc(db, 'users', user.uid, 'metadata', 'notifications');
-        const metaSnap = await getDoc(metaRef);
-        if (metaSnap.exists()) {
-          const data = metaSnap.data();
-          setUnread({
-            messages: data.unreadMessages || 0,
-            journal: data.unreadJournalEntries || 0,
-          });
-        }
-
-        // Get recent messages
+        // Recent messages
         const msgQuery = query(
           collection(db, 'chatrooms', 'general', 'messages'),
           orderBy('timestamp', 'desc'),
@@ -37,7 +27,7 @@ const Dashboard = () => {
         const msgSnap = await getDocs(msgQuery);
         setRecentMessages(msgSnap.docs.map(doc => doc.data()));
 
-        // Get recent journal entries
+        // Recent journal entries
         const journalQuery = query(
           collection(db, 'users', user.uid, 'journal'),
           orderBy('createdAt', 'desc'),
@@ -59,40 +49,48 @@ const Dashboard = () => {
   };
 
   return (
-    <div className={styles.dashboardPage}>
+    <div className={styles.dashboardContainer}>
       <header className={styles.header}>
-        <span>Welcome, {userEmail}</span>
-        <button onClick={handleLogout}>Logout</button>
+        <div>
+          <h1>Welcome, {userName}</h1>
+          <p>Your personal space to connect, reflect, and grow.</p>
+        </div>
+        <button className={styles.logoutBtn} onClick={handleLogout}>Logout</button>
       </header>
 
-      <section className={styles.workspace}>
-        <h1>Your Space</h1>
-
-        <div className={styles.tools}>
-          <div onClick={() => navigate('/chatrooms')}>💬 Join Chatroom</div>
-          <div onClick={() => navigate('/therapists')}>🧑‍⚕️ Find Therapist</div>
-          <div onClick={() => navigate('/journal')}>📔 View Journal</div>
+      <div className={styles.overviewCards}>
+        <div className={styles.card} onClick={() => navigate('/chatrooms')}>
+          <h3>💬 Join Chatrooms</h3>
+          <p>Connect with the community</p>
         </div>
-
-        <div className={styles.recentSection}>
-          <h3>📨 Recent Messages</h3>
-          <ul>
-            {recentMessages.map((msg, i) => (
-              <li key={i}>
-                <strong>{msg.sender || 'Anonymous'}:</strong> {msg.text}
-              </li>
-            ))}
-          </ul>
-
-          <h3>📝 Recent Journal Entries</h3>
-          <ul>
-            {recentJournal.map((entry, i) => (
-              <li key={i}>
-                <strong>{entry.title || 'Untitled'}</strong> — {entry.content?.slice(0, 50)}...
-              </li>
-            ))}
-          </ul>
+        <div className={styles.card} onClick={() => navigate('/therapists')}>
+          <h3>🧑‍⚕️ Find Therapists</h3>
+          <p>Book a private session</p>
         </div>
+        <div className={styles.card} onClick={() => navigate('/journal')}>
+          <h3>📔 My Journal</h3>
+          <p>Write and reflect</p>
+        </div>
+      </div>
+
+      <section className={styles.recentSection}>
+        <h2>Recent Messages</h2>
+        <ul>
+          {recentMessages.length > 0 ? recentMessages.map((msg, i) => (
+            <li key={i}>
+              <strong>{msg.sender || 'Anonymous'}:</strong> {msg.text}
+            </li>
+          )) : <p>No recent messages yet.</p>}
+        </ul>
+
+        <h2>Recent Journal Entries</h2>
+        <ul>
+          {recentJournal.length > 0 ? recentJournal.map((entry, i) => (
+            <li key={i}>
+              <strong>{entry.title || 'Untitled'}</strong> — {entry.content?.slice(0, 50)}...
+            </li>
+          )) : <p>No recent journal entries yet.</p>}
+        </ul>
       </section>
     </div>
   );

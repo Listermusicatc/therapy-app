@@ -5,12 +5,11 @@ interface TherapistCardProps {
   therapist: {
     id: string;
     name: string;
-    specialties: string[];
-    avatar?: string;
+    specialization?: string;
     bio?: string;
-    available?: boolean;
+    avatar?: string;
   };
-  onClick: () => void; // ✅ Moved outside therapist
+  onClick: () => void;
 }
 
 const TherapistCard: React.FC<TherapistCardProps> = ({ therapist, onClick }) => {
@@ -22,16 +21,8 @@ const TherapistCard: React.FC<TherapistCardProps> = ({ therapist, onClick }) => 
         className={styles.avatar}
       />
       <h3>{therapist.name}</h3>
-      <p className={styles.specialties}>{therapist.specialties.join(', ')}</p>
-      {therapist.bio && <p className={styles.bio}>{therapist.bio}</p>}
-      <span
-        className={
-          therapist.available ? styles.available : styles.unavailable
-        }
-      >
-        {therapist.available ? 'Available for Sessions' : 'Currently Unavailable'}
-      </span>
-      <button className={styles.button}>Request Session</button>
+      <p className={styles.specialization}>{therapist.specialization}</p>
+      <button className={styles.bookBtn}>Book Now</button>
     </div>
   );
 };

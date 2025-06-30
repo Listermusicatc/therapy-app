@@ -1,71 +1,109 @@
 .chatroomsPage {
+  padding: 2rem;
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  justify-content: center;
+}
 
-  h1 {
-    font-size: 2.5rem;
-    margin-bottom: 1rem;
-    color: #4b6cb7;
+.roomList {
+  display: flex;
+  gap: 2rem;
+}
+
+.roomCard {
+  background: white;
+  padding: 1.5rem;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+  cursor: pointer;
+  transition: transform 0.2s;
+  text-align: center;
+  max-width: 300px;
+
+  h3 {
+    margin: 0 0 0.5rem 0;
   }
 
   p {
-    text-align: center;
-    color: #666;
-    margin-bottom: 2rem;
+    color: #555;
   }
 
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-    gap: 2rem;
-    width: 100%;
-    max-width: 1200px;
-    padding: 0 1rem;
+  &:hover {
+    transform: translateY(-4px);
   }
+}
 
-  .chatroomCard {
-    background: #fff;
-    padding: 2rem;
-    border-radius: 12px;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
-    text-align: center;
-    transition: transform 0.3s ease;
+.chatPanel {
+  background: white;
+  width: 100%;
+  max-width: 700px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+  overflow: hidden;
+}
+
+.header {
+  background: #4b6cb7;
+  color: white;
+  padding: 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  button {
+    background: white;
+    color: #4b6cb7;
+    border: none;
+    padding: 0.4rem 0.8rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
 
     &:hover {
-      transform: translateY(-5px);
-    }
-
-    h2 {
-      font-size: 1.5rem;
-      margin-bottom: 0.5rem;
-      color: #333;
-    }
-
-    p {
-      font-size: 1rem;
-      margin-bottom: 1rem;
-      color: #666;
-    }
-
-    button {
-      padding: 0.75rem 1.5rem;
-      background: #4b6cb7;
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: background 0.3s;
-
-      &:hover {
-        background: #3f51b5;
-      }
+      background: #f0f0f0;
     }
   }
+}
 
-  .status {
-    font-size: 1.2rem;
-    color: #777;
-    margin-top: 2rem;
+.messages {
+  flex: 1;
+  padding: 1rem;
+  overflow-y: auto;
+
+  .message {
+    margin-bottom: 0.75rem;
+    font-size: 0.95rem;
+
+    strong {
+      margin-right: 0.5rem;
+      color: #333;
+    }
+  }
+}
+
+.inputForm {
+  display: flex;
+  border-top: 1px solid #ddd;
+
+  input {
+    flex: 1;
+    padding: 1rem;
+    border: none;
+    outline: none;
+    font-size: 1rem;
+  }
+
+  button {
+    padding: 0 1.5rem;
+    background: #4b6cb7;
+    color: white;
+    border: none;
+    cursor: pointer;
+    font-weight: bold;
+
+    &:hover {
+      background: #3f51b5;
+    }
   }
 }

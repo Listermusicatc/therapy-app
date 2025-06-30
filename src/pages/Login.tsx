@@ -6,6 +6,7 @@ import {
 } from 'firebase/auth';
 import { auth, db } from '../firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { createUserMetadata } from '../utils/createUserMetadata';
 import styles from '../styles/Login.module.scss';
 
 const Login = () => {
@@ -40,6 +41,9 @@ const Login = () => {
           role,
           anonymous,
         });
+
+        // 💥 Create metadata doc for notifications
+        await createUserMetadata(uid);
 
         if (role === 'therapist') {
           navigate('/therapist/profile-setup');

@@ -1,126 +1,181 @@
 import React, { useEffect, useState } from 'react';
-import { collection, getDocs, query, orderBy, addDoc, serverTimestamp } from 'firebase/firestore';
+import {
+  collection,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  getDocs,
+  serverTimestamp,
+  orderBy
+} from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import Layout from '../components/Layout';
-import Calendar from 'react-calendar';
-import 'react-calendar/dist/Calendar.css';
-import JournalEntryCard from '../components/JournalEntryCard';
 import styles from '../styles/Journal.module.scss';
 
 const Journal = () => {
   const [entries, setEntries] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [newTitle, setNewTitle] = useState('');
-  const [newContent, setNewContent] = useState('');
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [editingEntry, setEditingEntry] = useState<any | null>(null);
+
+  const [title, setTitle] = useState('');
+  const [content, setContent] = useState('');
+  const [mood, setMood] = useState('');
 
   useEffect(() => {
-    const fetchJournalEntries = async () => {
+    const fetchEntries = async () => {
       const user = auth.currentUser;
-      if (user) {
-        const journalQuery = query(
-          collection(db, 'users', user.uid, 'journal'),
-          orderBy('createdAt', 'desc')
-        );
-        const snapshot = await getDocs(journalQuery);
-        const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        setEntries(docs);
-      }
+      if (!user) return;
+
+      const q = collection(db, 'users', user.uid, 'journal');
+      const snapshot = await getDocs(q);
+     const docs = snapshot.docs
+  .map(doc => {
+    const data = doc.data();
+    return {
+      id: doc.id,
+      title: data.title || '',
+      content: data.content || '',
+      mood: data.mood || '',
+      createdAt: data.createdAt || { seconds: 0 }, // 👈 fallback
+    };
+  })
+  .sort((a, b) => b.createdAt.seconds - a.createdAt.seconds);
+
+
+      setEntries(docs);
       setLoading(false);
     };
 
-    fetchJournalEntries();
+    fetchEntries();
   }, []);
 
-  const handleAddEntry = async () => {
+  const handleSave = async () => {
     const user = auth.currentUser;
-    if (user && newTitle.trim() && newContent.trim()) {
-      await addDoc(collection(db, 'users', user.uid, 'journal'), {
-        title: newTitle,
-        content: newContent,
+    if (!user || !title.trim() || !content.trim()) return;
+
+    if (editingEntry) {
+      const entryRef = doc(db, 'users', user.uid, 'journal', editingEntry.id);
+      await updateDoc(entryRef, {
+        title,
+        content,
+        mood,
+      });
+      setEntries(prev =>
+        prev.map(e => (e.id === editingEntry.id ? { ...e, title, content, mood } : e))
+      );
+    } else {
+      const newDoc = await addDoc(collection(db, 'users', user.uid, 'journal'), {
+        title,
+        content,
+        mood,
         createdAt: serverTimestamp(),
       });
-      setNewTitle('');
-      setNewContent('');
-      setShowModal(false);
-      window.location.reload(); // Quick refresh after adding
+      setEntries([{ id: newDoc.id, title, content, mood, createdAt: { seconds: Date.now() / 1000 } }, ...entries]);
     }
+
+    resetForm();
   };
 
-  const filterEntriesByDate = (date: Date) => {
-    return entries.filter(entry => {
-      const entryDate = new Date(entry.createdAt.seconds * 1000);
-      return entryDate.toDateString() === date.toDateString();
-    });
+  const handleDelete = async (entryId: string) => {
+    if (!window.confirm('Are you sure you want to delete this entry?')) return;
+    const user = auth.currentUser;
+    if (!user) return;
+
+    await deleteDoc(doc(db, 'users', user.uid, 'journal', entryId));
+    setEntries(prev => prev.filter(e => e.id !== entryId));
   };
 
-  const tileClassName = ({ date, view }: { date: Date; view: string }) => {
-    if (view === 'month') {
-      const matchingEntries = filterEntriesByDate(date);
-      if (matchingEntries.length > 0) {
-        return styles.hasEntry;
-      }
-    }
-    return null;
+  const resetForm = () => {
+    setTitle('');
+    setContent('');
+    setMood('');
+    setEditingEntry(null);
+    setShowModal(false);
   };
 
   return (
     <Layout>
       <div className={styles.journalPage}>
-        <h1>My Journal</h1>
-        <p>Write and reflect on your personal journey.</p>
+        <div className={styles.mainContent}>
+          <h1>My Journal</h1>
+          <p>Write and reflect on your journey 🌱</p>
+          <button className={styles.newEntryBtn} onClick={() => setShowModal(true)}>
+            + New Entry
+          </button>
 
-        <div className={styles.calendarContainer}>
-          <Calendar
-            onChange={(date) => {
-              if (date instanceof Date) {
-                setSelectedDate(date);
-              }
-            }}
-            value={selectedDate}
-            tileClassName={tileClassName}
-          />
+          {loading ? (
+            <p>Loading entries...</p>
+          ) : entries.length === 0 ? (
+            <p>No journal entries yet.</p>
+          ) : (
+            <div className={styles.entryList}>
+              {entries.map(entry => (
+                <div key={entry.id} className={styles.entryCard}>
+                  <div className={styles.entryHeader}>
+                    <div>
+                      <span className={styles.mood}>{entry.mood}</span>
+                      <h3>{entry.title}</h3>
+                      <p className={styles.date}>
+                        {new Date(entry.createdAt?.seconds * 1000).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <div className={styles.menu}>
+                      <button onClick={() => {
+                        setTitle(entry.title);
+                        setContent(entry.content);
+                        setMood(entry.mood);
+                        setEditingEntry(entry);
+                        setShowModal(true);
+                      }}>✏️</button>
+                      <button onClick={() => handleDelete(entry.id)}>🗑️</button>
+                    </div>
+                  </div>
+                  <p>{entry.content}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Floating + Button */}
-        <button className={styles.newEntryButton} onClick={() => setShowModal(true)}>
-          +
-        </button>
-
-        {loading ? (
-          <p className={styles.status}>Loading entries...</p>
-        ) : entries.length === 0 ? (
-          <p className={styles.status}>No journal entries yet.</p>
-        ) : (
-          <div className={styles.grid}>
-            {filterEntriesByDate(selectedDate).length > 0 ? (
-              filterEntriesByDate(selectedDate).map(entry => (
-                <JournalEntryCard key={entry.id} entry={entry} />
-              ))
-            ) : (
-              <p className={styles.status}>No entries for this date.</p>
-            )}
-          </div>
-        )}
+        <aside className={styles.timeline}>
+          <h2>🗓️ Timeline</h2>
+          <ul>
+            {entries.map(entry => (
+              <li key={entry.id}>
+                {new Date(entry.createdAt?.seconds * 1000).toLocaleDateString()} — {entry.title}
+              </li>
+            ))}
+          </ul>
+        </aside>
 
         {showModal && (
           <div className={styles.modalOverlay}>
             <div className={styles.modalContent}>
-              <h2>New Journal Entry</h2>
+              <h2>{editingEntry ? 'Edit Entry' : 'New Entry'}</h2>
               <input
                 type="text"
                 placeholder="Title"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
               />
               <textarea
-                placeholder="Write your thoughts..."
-                value={newContent}
-                onChange={(e) => setNewContent(e.target.value)}
+                placeholder="Content"
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
               />
-              <button onClick={handleAddEntry}>Save</button>
-              <button onClick={() => setShowModal(false)}>Cancel</button>
+              <input
+                type="text"
+                placeholder="Mood (e.g., 😊 Happy)"
+                value={mood}
+                onChange={(e) => setMood(e.target.value)}
+              />
+
+              <div className={styles.modalButtons}>
+                <button onClick={handleSave}>{editingEntry ? 'Update' : 'Save'}</button>
+                <button onClick={resetForm}>Cancel</button>
+              </div>
             </div>
           </div>
         )}

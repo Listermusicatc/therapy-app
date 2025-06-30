@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { db, auth } from '../firebase';
+import { auth, db } from '../firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { onAuthStateChanged } from 'firebase/auth';
 import Layout from '../components/Layout';
 import styles from '../styles/Booking.module.scss';
 
@@ -11,11 +12,22 @@ const Booking = () => {
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [loading, setLoading] = useState(false);
+  const [user, setUser] = useState<any | null>(null);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      if (u) {
+        setUser(u);
+      } else {
+        navigate('/login');
+      }
+    });
+    return () => unsub();
+  }, [navigate]);
 
   const handleBooking = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const user = auth.currentUser;
     if (!user) {
       alert('You must be logged in to book.');
       return;
@@ -39,7 +51,7 @@ const Booking = () => {
 
     setLoading(false);
     alert('Session booked successfully!');
-    navigate('/dashboard'); // Redirect after booking
+    navigate('/dashboard');
   };
 
   return (

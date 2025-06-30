@@ -1,73 +1,44 @@
 .card {
-  background: #fff;
+  background: white;
+  padding: 1rem;
   border-radius: 12px;
-  padding: 1.5rem;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
   text-align: center;
-  transition: transform 0.2s ease;
+  cursor: pointer;
+  transition: transform 0.2s;
 
   &:hover {
     transform: translateY(-4px);
   }
 
-  h3 {
-    margin-top: 0.75rem;
-    font-size: 1.2rem;
+  .avatar {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin-bottom: 0.5rem;
   }
-}
 
-.avatar {
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-  object-fit: cover;
-  margin-bottom: 0.5rem;
-}
+  h3 {
+    margin: 0.5rem 0;
+  }
 
-.specialties {
-  font-size: 0.9rem;
-  color: #666;
-  margin: 0.5rem 0;
-}
+  .specialization {
+    color: #777;
+    font-size: 0.9rem;
+    margin-bottom: 0.5rem;
+  }
 
-.bio {
-  font-size: 0.85rem;
-  color: #888;
-  margin-bottom: 0.75rem;
-  min-height: 50px;
-}
+  .bookBtn {
+    background: #4b6cb7;
+    color: white;
+    border: none;
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    cursor: pointer;
 
-.available {
-  display: inline-block;
-  padding: 0.25rem 0.5rem;
-  background: #d4edda;
-  color: #155724;
-  border-radius: 6px;
-  font-size: 0.75rem;
-  margin-bottom: 0.5rem;
-}
-
-.unavailable {
-  display: inline-block;
-  padding: 0.25rem 0.5rem;
-  background: #f8d7da;
-  color: #721c24;
-  border-radius: 6px;
-  font-size: 0.75rem;
-  margin-bottom: 0.5rem;
-}
-
-.button {
-  margin-top: 0.5rem;
-  background: #4b6cb7;
-  color: white;
-  border: none;
-  padding: 0.4rem 0.9rem;
-  border-radius: 8px;
-  font-size: 0.85rem;
-  cursor: pointer;
-
-  &:hover {
-    background: #3f51b5;
+    &:hover {
+      background: #3f51b5;
+    }
   }
 }

@@ -1,50 +1,87 @@
-import React, { useEffect, useState } from 'react';
-import { collection, getDocs } from 'firebase/firestore';
-import { db } from '../firebase';
+import React, { useEffect, useState, useRef } from 'react';
+import { collection, addDoc, onSnapshot, orderBy, query, Timestamp } from 'firebase/firestore';
+import { auth, db } from '../firebase';
 import Layout from '../components/Layout';
-import ChatroomPanel from '../components/ChatroomPanel'; // <-- Make sure this exists
 import styles from '../styles/Chatrooms.module.scss';
 
 const Chatrooms = () => {
-  const [chatrooms, setChatrooms] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedChatroom, setSelectedChatroom] = useState<any>(null);
+  const [joined, setJoined] = useState(false);
+  const [messages, setMessages] = useState<any[]>([]);
+  const [text, setText] = useState('');
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const fetchChatrooms = async () => {
-      const snapshot = await getDocs(collection(db, 'chatrooms'));
-      const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setChatrooms(docs);
-      setLoading(false);
-    };
-    fetchChatrooms();
-  }, []);
+    if (!joined) return;
+
+    const q = query(collection(db, 'chatrooms', 'general', 'messages'), orderBy('timestamp', 'asc'));
+    const unsub = onSnapshot(q, snapshot => {
+      const msgs = snapshot.docs.map(doc => doc.data());
+      setMessages(msgs);
+      scrollToBottom();
+    });
+
+    return () => unsub();
+  }, [joined]);
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+
+    const user = auth.currentUser;
+    await addDoc(collection(db, 'chatrooms', 'general', 'messages'), {
+      text,
+      sender: user?.email || 'Anonymous',
+      timestamp: Timestamp.now(),
+    });
+
+    setText('');
+    scrollToBottom();
+  };
+
+  const scrollToBottom = () => {
+    setTimeout(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, 100);
+  };
 
   return (
     <Layout>
       <div className={styles.chatroomsPage}>
-        <h1>Available Chatrooms</h1>
-        <p>Join conversations on different topics.</p>
-
-        {loading ? (
-          <p className={styles.status}>Loading chatrooms...</p>
-        ) : chatrooms.length === 0 ? (
-          <p className={styles.status}>No chatrooms available.</p>
-        ) : (
-          <div className={styles.grid}>
-            {chatrooms.map((room) => (
-              <div key={room.id} className={styles.chatroomCard}>
-                <h2>{room.name}</h2>
-                <p>{room.description || 'No description'}</p>
-                <button onClick={() => setSelectedChatroom(room)}>Join Chatroom</button>
-              </div>
-            ))}
+        {!joined ? (
+          <div className={styles.roomList}>
+            <div
+              className={styles.roomCard}
+              onClick={() => setJoined(true)}
+            >
+              <h3>💬 General Chatroom</h3>
+              <p>Connect with the community in real-time</p>
+            </div>
           </div>
-        )}
+        ) : (
+          <div className={styles.chatPanel}>
+            <div className={styles.header}>
+              <h2>💬 General Chatroom</h2>
+              <button onClick={() => setJoined(false)}>Leave</button>
+            </div>
 
-        {selectedChatroom && (
-          <div className={styles.chatroomPanelContainer}>
-            <ChatroomPanel roomId={selectedChatroom.id} onClose={() => setSelectedChatroom(null)} />
+            <div className={styles.messages}>
+              {messages.map((msg, i) => (
+                <div key={i} className={styles.message}>
+                  <strong>{msg.sender}:</strong> {msg.text}
+                </div>
+              ))}
+              <div ref={messagesEndRef}></div>
+            </div>
+
+            <form onSubmit={handleSend} className={styles.inputForm}>
+              <input
+                type="text"
+                placeholder="Type your message... 😊"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <button type="submit">Send</button>
+            </form>
           </div>
         )}
       </div>

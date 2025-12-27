@@ -27,6 +27,11 @@
       &:hover {
         color: #4b6cb7;
       }
+
+      &.active {
+        color: #4b6cb7;
+        font-weight: bold;
+      }
     }
   }
 }

@@ -155,9 +155,30 @@
 .calendarSection {
   margin-bottom: 2rem;
 
-  h2 {
+  .calendarHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
     margin-bottom: 1rem;
-    color: #2c3e50;
+
+    h2 {
+      margin: 0;
+      color: #2c3e50;
+    }
+
+    .exportBtn {
+      background: #007bff;
+      color: white;
+      border: none;
+      padding: 0.5rem 1rem;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.9rem;
+
+      &:hover {
+        background: #0056b3;
+      }
+    }
   }
 
   .rbc-calendar {
@@ -165,6 +186,94 @@
     border-radius: 8px;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
     padding: 1rem;
+  }
+
+  // Mobile optimization
+  @media (max-width: 768px) {
+    .calendarHeader {
+      flex-direction: column;
+      gap: 1rem;
+      align-items: stretch;
+
+      .exportBtn {
+        align-self: center;
+        width: fit-content;
+      }
+    }
+
+    .rbc-calendar {
+      padding: 0.5rem;
+      font-size: 0.8rem;
+    }
+
+    .rbc-toolbar {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+
+      .rbc-btn-group {
+        margin: 0.25rem 0;
+      }
+
+      button {
+        padding: 0.4rem 0.8rem;
+        font-size: 0.8rem;
+      }
+
+      .rbc-toolbar-label {
+        font-size: 1rem;
+        margin: 0.5rem 0;
+      }
+    }
+  }
+
+  // Custom event styling
+  .rbc-event {
+    border-radius: 4px !important;
+    border: none !important;
+    font-size: 0.85rem;
+    padding: 2px 4px;
+  }
+
+  .rbc-event.rbc-selected {
+    outline: 2px solid #007bff;
+  }
+
+  // Toolbar styling
+  .rbc-toolbar {
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+
+    .rbc-btn-group {
+      margin: 0.25rem;
+    }
+
+    button {
+      color: #2c3e50;
+      border: 1px solid #ddd;
+      background: #fff;
+      border-radius: 4px;
+      padding: 0.5rem 1rem;
+      font-size: 0.9rem;
+      cursor: pointer;
+
+      &:hover {
+        background: #f8f9fa;
+        border-color: #007bff;
+      }
+
+      &.rbc-active {
+        background: #007bff;
+        border-color: #007bff;
+        color: white;
+      }
+    }
+
+    .rbc-toolbar-label {
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: #2c3e50;
+      margin: 0 1rem;
+    }
   }
 }
 

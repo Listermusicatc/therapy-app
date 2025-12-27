@@ -24,6 +24,25 @@ const Dashboard: React.FC = () => {
         const snap = await getDoc(userRef);
         setUserName(snap.exists() ? snap.data().name || user.email : user.email);
 
+        // Check for pending join request from sessionStorage
+        const pendingJoin = sessionStorage.getItem('pendingJoin');
+        if (pendingJoin) {
+          try {
+            const joinData = JSON.parse(pendingJoin);
+            const timestamp = joinData.timestamp;
+            const now = Date.now();
+            // Only show if less than 5 minutes old
+            if (now - timestamp < 5 * 60 * 1000) {
+              setJoinPrompt({ room: joinData.room, apptId: joinData.apptId });
+              setLastPromptAppt(joinData.apptId);
+            } else {
+              sessionStorage.removeItem('pendingJoin');
+            }
+          } catch (e) {
+            sessionStorage.removeItem('pendingJoin');
+          }
+        }
+
         // Recent messages
         const msgQuery = query(
           collection(db, 'chatrooms', 'general', 'messages'),
@@ -85,6 +104,13 @@ const Dashboard: React.FC = () => {
                 setLastPromptAppt(docSnap.id);
                 setJoinPrompt({ room, apptId: docSnap.id });
                 toast.push({ message: 'Your therapist started a session — join now', type: 'info' });
+
+                // Store in sessionStorage for cross-page persistence
+                sessionStorage.setItem('pendingJoin', JSON.stringify({
+                  room,
+                  apptId: docSnap.id,
+                  timestamp: Date.now()
+                }));
               }
             }
           }
@@ -99,15 +125,22 @@ const Dashboard: React.FC = () => {
       unsubscribe();
       if (typeof apptUnsub === 'function') apptUnsub();
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
   const handleJoin = (room?: string) => {
-    if (!room || !joinPrompt) return;
+    if (!room && !joinPrompt) return;
+    const roomToJoin = room || joinPrompt?.room;
+    if (!roomToJoin) return;
     setJoinPrompt(null);
-    navigate(`/video-session?room=${room}`);
+    sessionStorage.removeItem('pendingJoin');
+    navigate(`/video-session?room=${roomToJoin}`);
   };
 
-  const dismissPrompt = () => setJoinPrompt(null);
+  const dismissPrompt = () => {
+    setJoinPrompt(null);
+    sessionStorage.removeItem('pendingJoin');
+  };
 
   const handleLogout = async () => {
     await signOut(auth);

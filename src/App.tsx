@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
@@ -9,9 +9,71 @@ import Appointments from './pages/Appointments';
 import Booking from './pages/Booking';
 import AuthWrapper from './components/AuthWrapper';
 import RoleGuard from './components/RoleGuard';
-import { ToastProvider } from './context/ToastContext';
+import { ToastProvider, useToast } from './context/ToastContext';
 import Toasts from './components/Toast';
 import { RoleProvider, Role } from './context/RoleContext';
+import { seedTestData } from './utils/seedTestData';
+import { auth, db } from './firebase';
+import { onAuthStateChanged } from 'firebase/auth';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import GlobalJoinPrompt from './components/GlobalJoinPrompt';
+
+// Global Appointment Listener Component
+const GlobalAppointmentListener = () => {
+  const toast = useToast();
+
+  useEffect(() => {
+    let unsubscribe: (() => void) | null = null;
+
+    const authUnsub = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        // Listen for appointment start events for this user
+        const apptQuery = query(
+          collection(db, 'appointments'),
+          where('userId', '==', user.uid),
+          where('status', '==', 'started')
+        );
+
+        unsubscribe = onSnapshot(apptQuery, (snap) => {
+          if (!snap.empty) {
+            const docSnap = snap.docs[0];
+            const data = docSnap.data();
+            const startedAt = data.startedAt?.toDate();
+            const now = new Date();
+            const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+
+            // Only show notification if session started within last hour
+            if (startedAt && startedAt > oneHourAgo) {
+              const token = data.roomToken || '';
+              const room = token || `therapy-${docSnap.id}`;
+
+              toast.push({
+                message: 'Your therapist started a session — join now!',
+                type: 'info'
+              });
+
+              // Store join info in sessionStorage for cross-page access
+              sessionStorage.setItem('pendingJoin', JSON.stringify({
+                room,
+                apptId: docSnap.id,
+                timestamp: Date.now()
+              }));
+            }
+          }
+        });
+      } else {
+        if (unsubscribe) unsubscribe();
+      }
+    });
+
+    return () => {
+      authUnsub();
+      if (unsubscribe) unsubscribe();
+    };
+  }, [toast]);
+
+  return null;
+};
 
 // Lazy-loaded heavy pages
 const VideoSession = lazy(() => import('./pages/VideoSession'));
@@ -20,8 +82,14 @@ const ProfileSetup = lazy(() => import('./therapist/TherapistProfileSetup'));
 const TherapistAvailability = lazy(() => import('./therapist/TherapistAvailability'));
 
 function App() {
+  useEffect(() => {
+    // Seed test data on app start
+    seedTestData();
+  }, []);
+
   return (
     <ToastProvider>
+      <GlobalAppointmentListener />
       <RoleProvider>
         <Router>
           <Suspense fallback={<div>Loading...</div>}>
@@ -53,6 +121,7 @@ function App() {
               {/* Fallback */}
               <Route path="*" element={<Navigate to="/login" replace />} />
             </Routes>
+            <GlobalJoinPrompt />
           </Suspense>
         </Router>
         <Toasts />

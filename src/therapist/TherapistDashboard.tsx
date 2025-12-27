@@ -58,6 +58,8 @@ const TherapistDashboard = () => {
 
   // Calendar events
   const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
+  const [availabilityEvents, setAvailabilityEvents] = useState<any[]>([]);
+  const [availability, setAvailability] = useState<any>({});
 
   const navigate = useNavigate();
   const user = auth.currentUser;
@@ -145,15 +147,53 @@ const TherapistDashboard = () => {
       const events = data.map((appt: any) => {
         const start = new Date(`${appt.date}T${appt.time}`);
         const end = new Date(start.getTime() + 60 * 60 * 1000); // Assume 1 hour
+        const client = clients.find((c) => c.id === appt.userId);
+        const clientName = client?.name || client?.email || appt.userId;
+        
+        // Color coding based on status
+        let color = '#3174ad'; // default blue
+        switch (appt.status) {
+          case 'pending': color = '#ffa500'; break; // orange
+          case 'confirmed': color = '#32cd32'; break; // green
+          case 'started': color = '#1e90ff'; break; // dodger blue
+          case 'completed': color = '#228b22'; break; // forest green
+          case 'cancelled': color = '#dc143c'; break; // crimson
+        }
+        
         return {
           id: appt.id,
-          title: `Appointment with ${appt.userId}`,
+          title: `Appointment with ${clientName}`,
           start,
           end,
           resource: appt,
+          color,
         };
       });
       setCalendarEvents(events);
+
+      // Check for upcoming appointments and show notifications
+      const currentTime = new Date();
+      const upcomingSoon = data.filter((appt: any) => {
+        if (appt.status !== 'confirmed') return false;
+        const apptDateTime = new Date(`${appt.date}T${appt.time}`);
+        const timeDiff = apptDateTime.getTime() - currentTime.getTime();
+        const hoursDiff = timeDiff / (1000 * 60 * 60);
+        return hoursDiff > 0 && hoursDiff <= 24; // Within next 24 hours
+      });
+
+      if (upcomingSoon.length > 0) {
+        upcomingSoon.forEach((appt: any) => {
+          const client = clients.find(c => c.id === appt.userId);
+          const clientName = client?.name || client?.email || appt.userId;
+          const apptDateTime = new Date(`${appt.date}T${appt.time}`);
+          const timeUntil = Math.round((apptDateTime.getTime() - currentTime.getTime()) / (1000 * 60 * 60) * 10) / 10;
+          
+          toast.push({
+            message: `Upcoming appointment with ${clientName} in ${timeUntil} hours (${appt.date} ${appt.time})`,
+            type: 'info'
+          });
+        });
+      }
 
       setLoading(false);
     });
@@ -172,6 +212,47 @@ const TherapistDashboard = () => {
         setExperience(data?.experience || '');
         setCertifications((data?.certifications || []).join(', '));
         setLanguages((data?.languages || []).join(', '));
+        setAvailability(data?.availability || {});
+        
+        // Create availability events
+        const availability = data?.availability || {};
+        const availEvents: any[] = [];
+        
+        Object.entries(availability).forEach(([day, slots]: [string, any]) => {
+          if (Array.isArray(slots)) {
+            slots.forEach((slot: any, index: number) => {
+              if (slot.start && slot.end) {
+                // Create events for the next 4 weeks
+                for (let week = 0; week < 4; week++) {
+                  const dayIndex = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].indexOf(day);
+                  const today = new Date();
+                  const daysUntilNext = (dayIndex - today.getDay() + 7) % 7 + (week * 7);
+                  const eventDate = new Date(today);
+                  eventDate.setDate(today.getDate() + daysUntilNext);
+                  
+                  const startDateTime = new Date(eventDate);
+                  const [startHour, startMin] = slot.start.split(':');
+                  startDateTime.setHours(parseInt(startHour), parseInt(startMin), 0, 0);
+                  
+                  const endDateTime = new Date(eventDate);
+                  const [endHour, endMin] = slot.end.split(':');
+                  endDateTime.setHours(parseInt(endHour), parseInt(endMin), 0, 0);
+                  
+                  availEvents.push({
+                    id: `avail-${day}-${week}-${index}`,
+                    title: 'Available',
+                    start: startDateTime,
+                    end: endDateTime,
+                    resource: { type: 'availability' },
+                    color: '#e8f5e8', // light green
+                  });
+                }
+              }
+            });
+          }
+        });
+        
+        setAvailabilityEvents(availEvents);
       }
     };
 
@@ -203,6 +284,36 @@ const TherapistDashboard = () => {
       }
     })();
   }, [appointments]);
+
+  // Update calendar events when clients change
+  useEffect(() => {
+    const events = appointments.map((appt: any) => {
+      const start = new Date(`${appt.date}T${appt.time}`);
+      const end = new Date(start.getTime() + 60 * 60 * 1000); // Assume 1 hour
+      const client = clients.find((c) => c.id === appt.userId);
+      const clientName = client?.name || client?.email || appt.userId;
+      
+      // Color coding based on status
+      let color = '#3174ad'; // default blue
+      switch (appt.status) {
+        case 'pending': color = '#ffa500'; break; // orange
+        case 'confirmed': color = '#32cd32'; break; // green
+        case 'started': color = '#1e90ff'; break; // dodger blue
+        case 'completed': color = '#228b22'; break; // forest green
+        case 'cancelled': color = '#dc143c'; break; // crimson
+      }
+      
+      return {
+        id: appt.id,
+        title: `Appointment with ${clientName}`,
+        start,
+        end,
+        resource: appt,
+        color,
+      };
+    });
+    setCalendarEvents(events);
+  }, [appointments, clients]);
 
   const openClientModal = (client: any) => {
     setSelectedClient(client);
@@ -250,6 +361,57 @@ const TherapistDashboard = () => {
       setAppointments(prev);
       toast.push({ message: 'Failed to mark completed', type: 'error' });
     }
+  };
+
+  const exportToICal = () => {
+    const upcomingAppts = appointments.filter(a => 
+      a.status === 'confirmed' || a.status === 'pending'
+    );
+    
+    if (upcomingAppts.length === 0) {
+      toast.push({ message: 'No upcoming appointments to export', type: 'info' });
+      return;
+    }
+
+    let icalContent = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//TherapyApp//Calendar Export//EN
+`;
+
+    upcomingAppts.forEach(appt => {
+      const client = clients.find(c => c.id === appt.userId);
+      const clientName = client?.name || client?.email || appt.userId;
+      const startDateTime = new Date(`${appt.date}T${appt.time}`);
+      const endDateTime = new Date(startDateTime.getTime() + 60 * 60 * 1000); // 1 hour
+      
+      const formatDateTime = (date: Date) => {
+        return date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+      };
+
+      icalContent += `BEGIN:VEVENT
+UID:${appt.id}@therapyapp
+DTSTART:${formatDateTime(startDateTime)}
+DTEND:${formatDateTime(endDateTime)}
+SUMMARY:Therapy Session with ${clientName}
+DESCRIPTION:Therapy appointment - Status: ${appt.status}
+LOCATION:Video Call
+END:VEVENT
+`;
+    });
+
+    icalContent += 'END:VCALENDAR';
+
+    const blob = new Blob([icalContent], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'therapy-appointments.ics';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    
+    toast.push({ message: 'Calendar exported successfully', type: 'success' });
   };
 
   const saveAppointmentEdits = async (id: string) => {
@@ -352,16 +514,88 @@ const TherapistDashboard = () => {
         </div>
 
         <div className={styles.calendarSection}>
-          <h2>Appointment Calendar</h2>
+          <div className={styles.calendarHeader}>
+            <h2>Appointment Calendar</h2>
+            <button 
+              className={styles.exportBtn}
+              onClick={exportToICal}
+            >
+              📅 Export to Calendar
+            </button>
+          </div>
           <Calendar
             localizer={localizer}
-            events={calendarEvents}
+            events={[...calendarEvents, ...availabilityEvents]}
             startAccessor="start"
             endAccessor="end"
             style={{ height: 500 }}
+            selectable={true}
             onSelectEvent={(event) => {
-              // Handle event click, maybe open modal or navigate
-              console.log('Selected event:', event);
+              console.log('Event selected:', event);
+              // Only handle appointment events, not availability
+              if (event.resource?.type !== 'availability') {
+                const appt = event.resource;
+                const client = clients.find((c) => c.id === appt.userId);
+                setSelectedClient(client);
+                const appts = appointments.filter((a) => a.id === appt.id);
+                setClientAppointments(appts);
+                setClientModalOpen(true);
+              }
+            }}
+            onSelectSlot={(slotInfo) => {
+              console.log('Slot selected:', slotInfo);
+              // Create new appointment
+              const startDate = slotInfo.start;
+              const now = new Date();
+              now.setHours(0, 0, 0, 0); // Reset time to start of day for comparison
+              
+              if (startDate < now) {
+                console.log('Past date detected');
+                toast.push({ 
+                  message: 'Cannot create appointments on past dates', 
+                  type: 'error' 
+                });
+                return;
+              }
+
+              // Check if the selected time is within availability
+              const dayName = startDate.toLocaleDateString('en-US', { weekday: 'long' });
+              const timeStr = startDate.toTimeString().slice(0, 5);
+              const daySlots = availability[dayName] || [];
+              
+              const isAvailable = daySlots.some((slot: any) => {
+                if (!slot.start || !slot.end) return false;
+                const [startHour, startMin] = slot.start.split(':').map(Number);
+                const [endHour, endMin] = slot.end.split(':').map(Number);
+                const [slotHour, slotMin] = timeStr.split(':').map(Number);
+                
+                const slotTime = slotHour * 60 + slotMin;
+                const startTime = startHour * 60 + startMin;
+                const endTime = endHour * 60 + endMin;
+                
+                return slotTime >= startTime && slotTime < endTime;
+              });
+              
+              if (!isAvailable) {
+                toast.push({ 
+                  message: 'Selected time is not within your availability. Please check your availability settings.', 
+                  type: 'error' 
+                });
+                return;
+              }
+              
+              const dateStr = startDate.toISOString().split('T')[0];
+              
+              console.log('Available slot selected:', dateStr, timeStr);
+              // Open a simple modal to create appointment
+              const confirmCreate = window.confirm(`Create new appointment on ${dateStr} at ${timeStr}?`);
+              if (confirmCreate) {
+                // For now, just show a toast - in future could open a form
+                toast.push({ 
+                  message: `New appointment slot selected: ${dateStr} ${timeStr}`, 
+                  type: 'info' 
+                });
+              }
             }}
           />
         </div>

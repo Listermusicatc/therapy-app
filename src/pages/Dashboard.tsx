@@ -48,8 +48,13 @@ const Dashboard = () => {
           if (!snap.empty) {
             const docSnap = snap.docs[0];
             const data = docSnap.data() as any;
-            const room = data.room || `therapy-${docSnap.id}`;
-            navigate(`/video-session?room=${room}`);
+            const startedAt = data.startedAt?.toDate();
+            const now = new Date();
+            const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+            if (startedAt && startedAt > oneHourAgo) {
+              const room = data.room || `therapy-${docSnap.id}`;
+              navigate(`/video-session?room=${room}`);
+            }
           }
         });
       } else {

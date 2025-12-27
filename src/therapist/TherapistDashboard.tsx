@@ -8,15 +8,40 @@ import {
   where,
   getDoc,
   serverTimestamp,
+  onSnapshot,
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { useNavigate } from 'react-router-dom';
 import { auth, db, storage } from '../firebase';
 import Layout from '../components/Layout';
+import { useToast } from '../context/ToastContext';
+import { Calendar, dateFnsLocalizer } from 'react-big-calendar';
+import { format, parse, startOfWeek, getDay } from 'date-fns';
+import { enUS } from 'date-fns/locale';
+import 'react-big-calendar/lib/css/react-big-calendar.css';
 import styles from '../styles/TherapistDashboard.module.scss';
+
+const localizer = dateFnsLocalizer({
+  format,
+  parse,
+  startOfWeek,
+  getDay,
+  locales: {
+    'en-US': enUS,
+  },
+});
 
 const TherapistDashboard = () => {
   const [appointments, setAppointments] = useState<any[]>([]);
+  const [clients, setClients] = useState<any[]>([]);
+  const [selectedClient, setSelectedClient] = useState<any>(null);
+  const [clientModalOpen, setClientModalOpen] = useState(false);
+  const [clientAppointments, setClientAppointments] = useState<any[]>([]);
+  const [editingApptId, setEditingApptId] = useState<string | null>(null);
+  const [editDate, setEditDate] = useState('');
+  const [editTime, setEditTime] = useState('');
+  const [editStatus, setEditStatus] = useState('');
+  const [apptSaving, setApptSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
 
@@ -31,20 +56,109 @@ const TherapistDashboard = () => {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [saving, setSaving] = useState(false);
 
+  // Calendar events
+  const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
+
   const navigate = useNavigate();
   const user = auth.currentUser;
+  const toast = useToast();
   const defaultAvatar = "https://cdn.pixabay.com/photo/2016/08/08/09/17/avatar-1577909_1280.png";
+  const today = new Date().toLocaleDateString(undefined, {
+    weekday: 'short',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+
+  const handleStartVideo = async (appId: string) => {
+    // generate an unguessable token for this session
+    const generateToken = () => {
+      try {
+        const arr = new Uint8Array(16);
+        window.crypto.getRandomValues(arr);
+        return Array.from(arr).map((b) => ('0' + b.toString(16)).slice(-2)).join('');
+      } catch (e) {
+        return Math.random().toString(36).slice(2) + Date.now().toString(36);
+      }
+    };
+    const token = generateToken();
+    const roomName = `therapy-${appId}-${token}`;
+    try {
+      // optimistic UI
+      setAppointments((prev) => prev.map((p) => (p.id === appId ? { ...p, status: 'started', roomToken: token, roomName } : p)));
+      const apptRef = doc(db, 'appointments', appId);
+      await retryWithBackoff(() => updateDoc(apptRef, {
+        status: 'started',
+        roomToken: token,
+        roomName,
+        startedAt: serverTimestamp(),
+      }));
+      toast.push({ message: 'Session started', type: 'success' });
+    } catch (err) {
+      console.error('Failed to mark appointment started', err);
+      toast.push({ message: 'Failed to start session', type: 'error' });
+    }
+    // navigate using the token only
+    navigate(`/video-session?room=${token}`);
+  };
+
+  // retry helper
+  const retryWithBackoff = async <T,>(fn: () => Promise<T>, retries = 2, delay = 500): Promise<T> => {
+    try {
+      return await fn();
+    } catch (err) {
+      if (retries <= 0) throw err;
+      await new Promise((res) => setTimeout(res, delay));
+      return retryWithBackoff(fn, retries - 1, delay * 2);
+    }
+  };
 
   useEffect(() => {
-    const fetchAppointments = async () => {
-      if (!user) return;
-      const q = query(collection(db, 'appointments'), where('therapistId', '==', user.uid));
-      const snapshot = await getDocs(q);
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setAppointments(data);
-      setLoading(false);
-    };
+    if (!user) return;
 
+    // Real-time listener for therapist appointments
+    const q = query(collection(db, 'appointments'), where('therapistId', '==', user.uid));
+    const unsub = onSnapshot(q, async (snapshot: any) => {
+      const data = snapshot.docs.map((d: any) => ({ id: d.id, ...(d.data() as any) }));
+
+      // Check for past appointments and mark as cancelled
+      const now = new Date();
+      for (const appt of data) {
+        try {
+          if ((appt.status === 'pending' || appt.status === 'confirmed') && appt.date && appt.time) {
+            // Parse as ISO: 'YYYY-MM-DD' + 'T' + 'HH:MM'
+            const iso = `${appt.date}T${appt.time}`;
+            const apptDateTime = new Date(iso);
+            if (!isNaN(apptDateTime.getTime()) && apptDateTime < now) {
+              const apptRef = doc(db, 'appointments', appt.id);
+              await updateDoc(apptRef, { status: 'cancelled' });
+            }
+          }
+        } catch (err) {
+          console.error('Failed to cancel past appointment', err);
+        }
+      }
+
+      setAppointments(data);
+
+      // Convert appointments to calendar events
+      const events = data.map((appt: any) => {
+        const start = new Date(`${appt.date}T${appt.time}`);
+        const end = new Date(start.getTime() + 60 * 60 * 1000); // Assume 1 hour
+        return {
+          id: appt.id,
+          title: `Appointment with ${appt.userId}`,
+          start,
+          end,
+          resource: appt,
+        };
+      });
+      setCalendarEvents(events);
+
+      setLoading(false);
+    });
+
+    // fetch profile once
     const fetchProfile = async () => {
       if (!user) return;
       const profileRef = doc(db, 'therapists', user.uid);
@@ -61,9 +175,104 @@ const TherapistDashboard = () => {
       }
     };
 
-    fetchAppointments();
     fetchProfile();
+
+    return () => unsub();
   }, [user]);
+
+  // derive clients from appointments
+  useEffect(() => {
+    const userIds = Array.from(new Set(appointments.map((a) => a.userId).filter(Boolean)));
+    if (userIds.length === 0) {
+      setClients([]);
+      return;
+    }
+
+    (async () => {
+      try {
+        const clientDocs = await Promise.all(
+          userIds.map((id) => getDoc(doc(db, 'users', id)))
+        );
+        const list = clientDocs.map((snap, i) => ({
+          id: userIds[i],
+          ...(snap.exists() ? snap.data() : { email: '', name: '' }),
+        }));
+        setClients(list);
+      } catch (err) {
+        console.error('Failed to load clients', err);
+      }
+    })();
+  }, [appointments]);
+
+  const openClientModal = (client: any) => {
+    setSelectedClient(client);
+    const appts = appointments.filter((a) => a.userId === client.id);
+    setClientAppointments(appts);
+    setClientModalOpen(true);
+  };
+
+  const closeClientModal = () => {
+    setSelectedClient(null);
+    setClientAppointments([]);
+    setEditingApptId(null);
+    setClientModalOpen(false);
+  };
+
+  const beginEditAppt = (appt: any) => {
+    setEditingApptId(appt.id);
+    setEditDate(appt.date || '');
+    setEditTime(appt.time || '');
+    setEditStatus(appt.status || 'pending');
+  };
+
+  const cancelAppointment = async (id: string) => {
+    // optimistic update
+    const prev = appointments;
+    setAppointments((s) => s.map((a) => (a.id === id ? { ...a, status: 'cancelled' } : a)));
+    try {
+      await retryWithBackoff(() => updateDoc(doc(db, 'appointments', id), { status: 'cancelled' }));
+      toast.push({ message: 'Appointment cancelled', type: 'success' });
+    } catch (err) {
+      console.error('Failed to cancel appointment', err);
+      setAppointments(prev);
+      toast.push({ message: 'Failed to cancel appointment', type: 'error' });
+    }
+  };
+
+  const completeAppointment = async (id: string) => {
+    const prev = appointments;
+    setAppointments((s) => s.map((a) => (a.id === id ? { ...a, status: 'completed' } : a)));
+    try {
+      await retryWithBackoff(() => updateDoc(doc(db, 'appointments', id), { status: 'completed', endedAt: serverTimestamp() }));
+      toast.push({ message: 'Appointment marked completed', type: 'success' });
+    } catch (err) {
+      console.error('Failed to complete appointment', err);
+      setAppointments(prev);
+      toast.push({ message: 'Failed to mark completed', type: 'error' });
+    }
+  };
+
+  const saveAppointmentEdits = async (id: string) => {
+    if (!id) return;
+    setApptSaving(true);
+    const prev = appointments;
+    setAppointments((s) => s.map((a) => (a.id === id ? { ...a, date: editDate, time: editTime, status: editStatus } : a)));
+    try {
+      const apptRef = doc(db, 'appointments', id);
+      await retryWithBackoff(() => updateDoc(apptRef, {
+        date: editDate,
+        time: editTime,
+        status: editStatus,
+      }));
+      setEditingApptId(null);
+      toast.push({ message: 'Appointment updated', type: 'success' });
+    } catch (err) {
+      console.error('Failed to save appointment edits', err);
+      setAppointments(prev);
+      toast.push({ message: 'Failed to update appointment', type: 'error' });
+    }
+    setApptSaving(false);
+  };
 
   const handleSaveProfile = async () => {
     if (!user) return;
@@ -103,34 +312,18 @@ const TherapistDashboard = () => {
         setAvatar(downloadURL);
       }
     );
-  };
-
-  const today = new Date().toLocaleDateString(undefined, {
-    weekday: 'short',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-
-  const handleStartVideo = async (appId: string) => {
-    const roomName = `therapy-${appId}`;
-    try {
-      const apptRef = doc(db, 'appointments', appId);
-      await updateDoc(apptRef, {
-        status: 'started',
-        room: roomName,
-        startedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      console.error('Failed to mark appointment started', err);
-    }
-    navigate(`/video-session?room=${roomName}`);
-  };
-
+    };
   const pending = appointments.filter((a) => a.status === 'pending');
   const completed = appointments.filter((a) => a.status === 'completed');
   const cancelled = appointments.filter((a) => a.status === 'cancelled');
-  const upcoming = appointments.slice(0, 5);
+  const now = new Date();
+  const upcoming = appointments
+    .filter((a) => {
+      if (a.status !== 'pending' && a.status !== 'confirmed') return false;
+      const apptDateTime = new Date(`${a.date} ${a.time}`);
+      return apptDateTime > now;
+    })
+    .slice(0, 5);
 
   return (
     <Layout>
@@ -156,6 +349,21 @@ const TherapistDashboard = () => {
           <div className={styles.card}><h3>Pending</h3><p>{pending.length}</p></div>
           <div className={styles.card}><h3>Completed</h3><p>{completed.length}</p></div>
           <div className={styles.card}><h3>Cancelled</h3><p>{cancelled.length}</p></div>
+        </div>
+
+        <div className={styles.calendarSection}>
+          <h2>Appointment Calendar</h2>
+          <Calendar
+            localizer={localizer}
+            events={calendarEvents}
+            startAccessor="start"
+            endAccessor="end"
+            style={{ height: 500 }}
+            onSelectEvent={(event) => {
+              // Handle event click, maybe open modal or navigate
+              console.log('Selected event:', event);
+            }}
+          />
         </div>
 
         <button
@@ -190,6 +398,78 @@ const TherapistDashboard = () => {
             </ul>
           )}
         </div>
+
+        <div className={styles.clientsSection}>
+          <h2>Clients</h2>
+          {clients.length === 0 ? (
+            <p><em>No clients yet.</em></p>
+          ) : (
+            <ul className={styles.clientList}>
+              {clients.map((c) => (
+                <li key={c.id} className={styles.clientCard}>
+                  <div className={styles.clientInfo}>
+                    <img src={c.avatar || defaultAvatar} alt="client avatar" className={styles.clientAvatar} />
+                    <div>
+                      <strong>{c.name || c.email || c.id}</strong>
+                      <div className={styles.clientEmail}>{c.email}</div>
+                    </div>
+                  </div>
+                  <div>
+                    <button onClick={() => openClientModal(c)}>View Appointments</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {clientModalOpen && selectedClient && (
+          <div className={styles.modalOverlay}>
+            <div className={styles.modalContent}>
+              <h2>Appointments for {selectedClient.name || selectedClient.email || selectedClient.id}</h2>
+              {clientAppointments.length === 0 ? (
+                <p>No appointments for this client.</p>
+              ) : (
+                <ul className={styles.clientApptList}>
+                  {clientAppointments.map((a) => (
+                    <li key={a.id} className={styles.appointmentCardSmall}>
+                      <div>
+                        <strong>{a.date}</strong> at <strong>{a.time}</strong>
+                        <div>Status: <span className={`${styles.badge} ${styles[a.status]}`}>{a.status}</span></div>
+                      </div>
+                      <div className={styles.apptActions}>
+                        <button onClick={() => beginEditAppt(a)}>Edit</button>
+                        <button onClick={() => cancelAppointment(a.id)}>Cancel</button>
+                        <button onClick={() => completeAppointment(a.id)}>Mark Completed</button>
+                      </div>
+
+                      {editingApptId === a.id && (
+                        <div className={styles.editForm}>
+                          <input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} />
+                          <input type="time" value={editTime} onChange={(e) => setEditTime(e.target.value)} />
+                          <select value={editStatus} onChange={(e) => setEditStatus(e.target.value)}>
+                            <option value="pending">pending</option>
+                            <option value="confirmed">confirmed</option>
+                            <option value="started">started</option>
+                            <option value="completed">completed</option>
+                            <option value="cancelled">cancelled</option>
+                          </select>
+                          <div className={styles.modalButtons}>
+                            <button onClick={() => saveAppointmentEdits(a.id)} disabled={apptSaving}>{apptSaving ? 'Saving...' : 'Save'}</button>
+                            <button onClick={() => setEditingApptId(null)}>Close</button>
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className={styles.modalButtons}>
+                <button onClick={closeClientModal}>Close</button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {showSettings && (
           <div className={styles.modalOverlay}>

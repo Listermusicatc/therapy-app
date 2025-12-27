@@ -1,16 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { auth, db } from '../firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs, query, orderBy, limit, onSnapshot, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, orderBy, limit, onSnapshot, where, updateDoc } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 import styles from '../styles/Dashboard.module.scss';
+import { useToast } from '../context/ToastContext';
 
-const Dashboard = () => {
+const Dashboard: React.FC = () => {
   const [userName, setUserName] = useState('');
   const [recentMessages, setRecentMessages] = useState<any[]>([]);
   const [recentJournal, setRecentJournal] = useState<any[]>([]);
   const navigate = useNavigate();
+  const toast = useToast();
+  const [joinPrompt, setJoinPrompt] = useState<{ room: string; apptId: string } | null>(null);
+  const [lastPromptAppt, setLastPromptAppt] = useState<string | null>(null);
 
   useEffect(() => {
     let apptUnsub: (() => void) | null = null;
@@ -38,7 +42,29 @@ const Dashboard = () => {
         const journalSnap = await getDocs(journalQuery);
         setRecentJournal(journalSnap.docs.map(doc => doc.data()));
 
-        // Listen for appointment start events for this user and navigate into video session
+        // Check for past appointments and mark as cancelled
+        const apptQueryAll = query(
+          collection(db, 'appointments'),
+          where('userId', '==', user.uid)
+        );
+        const apptSnap = await getDocs(apptQueryAll);
+        const now = new Date();
+        for (const docSnap of apptSnap.docs) {
+          const appt = docSnap.data() as any;
+          if ((appt.status === 'pending' || appt.status === 'confirmed') && appt.date && appt.time) {
+            const apptDateTime = new Date(`${appt.date} ${appt.time}`);
+            if (apptDateTime < now) {
+              try {
+                const apptRef = doc(db, 'appointments', docSnap.id);
+                await updateDoc(apptRef, { status: 'cancelled' });
+              } catch (err) {
+                console.error('Failed to cancel past appointment', err);
+              }
+            }
+          }
+        }
+
+        // Listen for appointment start events for this user and prompt to join
         const apptQuery = query(
           collection(db, 'appointments'),
           where('userId', '==', user.uid),
@@ -52,8 +78,14 @@ const Dashboard = () => {
             const now = new Date();
             const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
             if (startedAt && startedAt > oneHourAgo) {
-              const room = data.room || `therapy-${docSnap.id}`;
-              navigate(`/video-session?room=${room}`);
+              const token = data.roomToken || '';
+              const room = token || `therapy-${docSnap.id}`;
+              // avoid prompting repeatedly for same appt
+              if (lastPromptAppt !== docSnap.id) {
+                setLastPromptAppt(docSnap.id);
+                setJoinPrompt({ room, apptId: docSnap.id });
+                toast.push({ message: 'Your therapist started a session — join now', type: 'info' });
+              }
             }
           }
         });
@@ -68,6 +100,14 @@ const Dashboard = () => {
       if (typeof apptUnsub === 'function') apptUnsub();
     };
   }, [navigate]);
+
+  const handleJoin = (room?: string) => {
+    if (!room || !joinPrompt) return;
+    setJoinPrompt(null);
+    navigate(`/video-session?room=${room}`);
+  };
+
+  const dismissPrompt = () => setJoinPrompt(null);
 
   const handleLogout = async () => {
     await signOut(auth);
@@ -119,6 +159,17 @@ const Dashboard = () => {
             )) : <p>No recent journal entries yet.</p>}
           </ul>
         </section>
+        {joinPrompt && (
+          <div className={styles.joinPromptOverlay}>
+            <div className={styles.joinPrompt}>
+              <p>Your therapist started a session.</p>
+              <div className={styles.joinPromptButtons}>
+                <button onClick={() => handleJoin(joinPrompt.room)}>Join Now</button>
+                <button onClick={dismissPrompt}>Dismiss</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </Layout>
   );

@@ -34,7 +34,7 @@ function App() {
 
         {/* Client route tree */}
         <Route
-          path="/app/*"
+          path="/dashboard/*"
           element={
             <RoleGuard allowedRole="client">
               <InnerRoutes>

@@ -12,6 +12,7 @@ import {
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { useNavigate } from 'react-router-dom';
 import { auth, db, storage } from '../firebase';
+import Layout from '../components/Layout';
 import styles from '../styles/TherapistDashboard.module.scss';
 
 const TherapistDashboard = () => {
@@ -132,116 +133,118 @@ const TherapistDashboard = () => {
   const upcoming = appointments.slice(0, 5);
 
   return (
-    <div className={styles.dashboardContainer}>
-      <header className={styles.header}>
-        <div>
-          <h1>Therapist Dashboard</h1>
-          <p>Welcome back, {name || 'Therapist'}</p>
+    <Layout>
+      <div className={styles.dashboardContainer}>
+        <header className={styles.header}>
+          <div>
+            <h1>Therapist Dashboard</h1>
+            <p>Welcome back, {name || 'Therapist'}</p>
+          </div>
+          <div className={styles.profileArea}>
+            <img
+              src={avatar || defaultAvatar}
+              alt="avatar"
+              className={styles.avatar}
+              onClick={() => setShowSettings(true)}
+            />
+            <span className={styles.date}>{today}</span>
+          </div>
+        </header>
+
+        <div className={styles.overviewCards}>
+          <div className={styles.card}><h3>Total Appointments</h3><p>{appointments.length}</p></div>
+          <div className={styles.card}><h3>Pending</h3><p>{pending.length}</p></div>
+          <div className={styles.card}><h3>Completed</h3><p>{completed.length}</p></div>
+          <div className={styles.card}><h3>Cancelled</h3><p>{cancelled.length}</p></div>
         </div>
-        <div className={styles.profileArea}>
-          <img
-            src={avatar || defaultAvatar}
-            alt="avatar"
-            className={styles.avatar}
-            onClick={() => setShowSettings(true)}
-          />
-          <span className={styles.date}>{today}</span>
+
+        <button
+          className={styles.availabilityBtn}
+          onClick={() => navigate('/therapist/availability')}
+        >
+          ⚡ Manage Availability
+        </button>
+
+        <div className={styles.upcomingSection}>
+          <h2>Upcoming Appointments</h2>
+          {loading ? (
+            <p>Loading appointments...</p>
+          ) : upcoming.length === 0 ? (
+            <p><em>No appointments scheduled.</em></p>
+          ) : (
+            <ul className={styles.upcomingList}>
+              {upcoming.map((app) => (
+                <li key={app.id} className={styles.appointmentCard}>
+                  <strong>{app.date}</strong> at <strong>{app.time}</strong> <br />
+                  Client: <span>{app.userId}</span> <br />
+                  Status:
+                  <span className={`${styles.badge} ${styles[app.status]}`}>{app.status}</span><br />
+                  <button
+                    className={styles.joinBtn}
+                    onClick={() => handleStartVideo(app.id)}
+                  >
+                    Start Video Call
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-      </header>
 
-      <div className={styles.overviewCards}>
-        <div className={styles.card}><h3>Total Appointments</h3><p>{appointments.length}</p></div>
-        <div className={styles.card}><h3>Pending</h3><p>{pending.length}</p></div>
-        <div className={styles.card}><h3>Completed</h3><p>{completed.length}</p></div>
-        <div className={styles.card}><h3>Cancelled</h3><p>{cancelled.length}</p></div>
-      </div>
+        {showSettings && (
+          <div className={styles.modalOverlay}>
+            <div className={styles.modalContent}>
+              <h2>Edit Profile</h2>
+              <input type="file" accept="image/*" onChange={handleUpload} />
+              {uploadProgress > 0 && uploadProgress < 100 && <p>Uploading: {Math.round(uploadProgress)}%</p>}
 
-      <button
-        className={styles.availabilityBtn}
-        onClick={() => navigate('/therapist/availability')}
-      >
-        ⚡ Manage Availability
-      </button>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Full Name"
+              />
+              <textarea
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                placeholder="Your bio..."
+              />
+              <input
+                type="text"
+                value={specialization}
+                onChange={(e) => setSpecialization(e.target.value)}
+                placeholder="Specialization"
+              />
+              <input
+                type="number"
+                value={experience}
+                onChange={(e) => setExperience(e.target.value)}
+                placeholder="Years of experience"
+              />
+              <input
+                type="text"
+                value={certifications}
+                onChange={(e) => setCertifications(e.target.value)}
+                placeholder="Certifications (comma-separated)"
+              />
+              <input
+                type="text"
+                value={languages}
+                onChange={(e) => setLanguages(e.target.value)}
+                placeholder="Languages spoken (comma-separated)"
+              />
 
-      <div className={styles.upcomingSection}>
-        <h2>Upcoming Appointments</h2>
-        {loading ? (
-          <p>Loading appointments...</p>
-        ) : upcoming.length === 0 ? (
-          <p><em>No appointments scheduled.</em></p>
-        ) : (
-          <ul className={styles.upcomingList}>
-            {upcoming.map((app) => (
-              <li key={app.id} className={styles.appointmentCard}>
-                <strong>{app.date}</strong> at <strong>{app.time}</strong> <br />
-                Client: <span>{app.userId}</span> <br />
-                Status:
-                <span className={`${styles.badge} ${styles[app.status]}`}>{app.status}</span><br />
-                <button
-                  className={styles.joinBtn}
-                  onClick={() => handleStartVideo(app.id)}
-                >
-                  Start Video Call
+              <div className={styles.modalButtons}>
+                <button onClick={handleSaveProfile} disabled={saving}>
+                  {saving ? 'Saving...' : 'Save Profile'}
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {showSettings && (
-        <div className={styles.modalOverlay}>
-          <div className={styles.modalContent}>
-            <h2>Edit Profile</h2>
-            <input type="file" accept="image/*" onChange={handleUpload} />
-            {uploadProgress > 0 && uploadProgress < 100 && <p>Uploading: {Math.round(uploadProgress)}%</p>}
-
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Full Name"
-            />
-            <textarea
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              placeholder="Your bio..."
-            />
-            <input
-              type="text"
-              value={specialization}
-              onChange={(e) => setSpecialization(e.target.value)}
-              placeholder="Specialization"
-            />
-            <input
-              type="number"
-              value={experience}
-              onChange={(e) => setExperience(e.target.value)}
-              placeholder="Years of experience"
-            />
-            <input
-              type="text"
-              value={certifications}
-              onChange={(e) => setCertifications(e.target.value)}
-              placeholder="Certifications (comma-separated)"
-            />
-            <input
-              type="text"
-              value={languages}
-              onChange={(e) => setLanguages(e.target.value)}
-              placeholder="Languages spoken (comma-separated)"
-            />
-
-            <div className={styles.modalButtons}>
-              <button onClick={handleSaveProfile} disabled={saving}>
-                {saving ? 'Saving...' : 'Save Profile'}
-              </button>
-              <button onClick={() => setShowSettings(false)}>Cancel</button>
+                <button onClick={() => setShowSettings(false)}>Cancel</button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </Layout>
   );
 };
 

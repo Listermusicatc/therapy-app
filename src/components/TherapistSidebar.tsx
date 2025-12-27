@@ -9,10 +9,10 @@ const TherapistSidebar = () => {
     <aside className={styles.sidebar}>
       <h2>TherapyApp</h2>
       <ul>
-        <li onClick={() => navigate('/dashboard')}>🏠 Dashboard</li>
-        <li onClick={() => navigate('/appointments')}>📅 Appointments</li>
-        <li onClick={() => navigate('/availability')}>🕒 Availability</li>
-        <li onClick={() => navigate('/clients')}>👥 Clients</li>
+        <li onClick={() => navigate('/therapist')}>🏠 Dashboard</li>
+        <li onClick={() => navigate('/therapist/appointments')}>📅 Appointments</li>
+        <li onClick={() => navigate('/therapist/availability')}>🕒 Availability</li>
+        <li onClick={() => navigate('/therapist/appointments')}>👥 Clients</li>
       </ul>
     </aside>
   );

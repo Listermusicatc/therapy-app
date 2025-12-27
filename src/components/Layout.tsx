@@ -27,12 +27,12 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
           setRole('user');
         }
       } else {
-        navigate('/login');
+        setRole('user'); // Allow access as guest/client
       }
     });
 
     return () => unsubscribe();
-  }, [navigate]);
+  }, []);
 
   if (role === null) {
     return (

@@ -48,7 +48,7 @@ const Login = () => {
         if (role === 'therapist') {
           navigate('/therapist/profile-setup');
         } else {
-          navigate('/app');
+          navigate('/dashboard');
         }
       } else {
         const userCred = await signInWithEmailAndPassword(auth, email, password);
@@ -65,7 +65,7 @@ const Login = () => {
             navigate('/therapist/profile-setup');
           }
         } else {
-          navigate('/app');
+          navigate('/dashboard');
         }
       }
     } catch (error: any) {

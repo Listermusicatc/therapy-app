@@ -62,9 +62,9 @@ const RoleGuard = ({
 
   if (role === null) return <p>Loading...</p>;
   if (role === 'unauth') return <>{children}</>; // Allow access without sign-in
-  if (role !== allowedRole) {
+  if (role !== allowedRole && !(allowedRole === 'client' && role === 'user')) {
     // Redirect user to their appropriate dashboard
-    const target = role === 'therapist' ? '/therapist' : '/app';
+    const target = role === 'therapist' ? '/therapist' : '/dashboard';
     return <Navigate to={target} replace />;
   }
 

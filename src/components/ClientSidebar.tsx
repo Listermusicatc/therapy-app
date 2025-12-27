@@ -10,9 +10,9 @@ const ClientSidebar = () => {
       <h2>TherapyApp</h2>
       <ul>
         <li onClick={() => navigate('/dashboard')}>🏠 Dashboard</li>
-        <li onClick={() => navigate('/chatrooms')}>💬 Chatrooms</li>
-        <li onClick={() => navigate('/therapists')}>🧑‍⚕️ Therapists</li>
-        <li onClick={() => navigate('/journal')}>📔 Journal</li>
+        <li onClick={() => navigate('/dashboard/messages')}>💬 Chatrooms</li>
+        <li onClick={() => navigate('/dashboard/find-therapists')}>🧑‍⚕️ Therapists</li>
+        <li onClick={() => navigate('/dashboard/journal')}>📔 Journal</li>
       </ul>
     </aside>
   );

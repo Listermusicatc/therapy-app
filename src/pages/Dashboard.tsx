@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { auth, db } from '../firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs, query, orderBy, limit } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, orderBy, limit, onSnapshot, where } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import styles from '../styles/Dashboard.module.scss';
 
@@ -12,6 +12,7 @@ const Dashboard = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    let apptUnsub: (() => void) | null = null;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
         const userRef = doc(db, 'users', user.uid);
@@ -35,12 +36,31 @@ const Dashboard = () => {
         );
         const journalSnap = await getDocs(journalQuery);
         setRecentJournal(journalSnap.docs.map(doc => doc.data()));
+
+        // Listen for appointment start events for this user and navigate into video session
+        const apptQuery = query(
+          collection(db, 'appointments'),
+          where('userId', '==', user.uid),
+          where('status', '==', 'started')
+        );
+        apptUnsub = onSnapshot(apptQuery, (snap) => {
+          if (!snap.empty) {
+            const docSnap = snap.docs[0];
+            const data = docSnap.data() as any;
+            const room = data.room || `therapy-${docSnap.id}`;
+            navigate(`/video-session?room=${room}`);
+          }
+        });
       } else {
-        navigate('/login');
+        setUserName('Guest');
+        // No data fetching for guests
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      if (typeof apptUnsub === 'function') apptUnsub();
+    };
   }, [navigate]);
 
   const handleLogout = async () => {

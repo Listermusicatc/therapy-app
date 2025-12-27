@@ -7,6 +7,7 @@ import {
   updateDoc,
   where,
   getDoc,
+  serverTimestamp,
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { useNavigate } from 'react-router-dom';
@@ -110,8 +111,18 @@ const TherapistDashboard = () => {
     day: 'numeric',
   });
 
-  const handleStartVideo = (appId: string) => {
+  const handleStartVideo = async (appId: string) => {
     const roomName = `therapy-${appId}`;
+    try {
+      const apptRef = doc(db, 'appointments', appId);
+      await updateDoc(apptRef, {
+        status: 'started',
+        room: roomName,
+        startedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      console.error('Failed to mark appointment started', err);
+    }
     navigate(`/video-session?room=${roomName}`);
   };
 
@@ -145,6 +156,13 @@ const TherapistDashboard = () => {
         <div className={styles.card}><h3>Cancelled</h3><p>{cancelled.length}</p></div>
       </div>
 
+      <button
+        className={styles.availabilityBtn}
+        onClick={() => navigate('/therapist/availability')}
+      >
+        ⚡ Manage Availability
+      </button>
+
       <div className={styles.upcomingSection}>
         <h2>Upcoming Appointments</h2>
         {loading ? (
@@ -157,7 +175,7 @@ const TherapistDashboard = () => {
               <li key={app.id} className={styles.appointmentCard}>
                 <strong>{app.date}</strong> at <strong>{app.time}</strong> <br />
                 Client: <span>{app.userId}</span> <br />
-                Status: 
+                Status:
                 <span className={`${styles.badge} ${styles[app.status]}`}>{app.status}</span><br />
                 <button
                   className={styles.joinBtn}

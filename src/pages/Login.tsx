@@ -48,7 +48,7 @@ const Login = () => {
         if (role === 'therapist') {
           navigate('/therapist/profile-setup');
         } else {
-          navigate('/dashboard');
+          navigate('/app');
         }
       } else {
         const userCred = await signInWithEmailAndPassword(auth, email, password);
@@ -60,12 +60,12 @@ const Login = () => {
         if (userData.role === 'therapist') {
           const profileDoc = await getDoc(doc(db, 'therapists', uid));
           if (profileDoc.exists()) {
-            navigate('/therapist/dashboard');
+            navigate('/therapist');
           } else {
             navigate('/therapist/profile-setup');
           }
         } else {
-          navigate('/dashboard');
+          navigate('/app');
         }
       }
     } catch (error: any) {

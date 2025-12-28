@@ -1,10 +1,42 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap');
 
-.dashboardContainer {
-  font-family: 'Inter', sans-serif;
-  padding: 2rem;
-  background: linear-gradient(135deg, #f5f6f8, #e6ecf3);
-  min-height: 100vh;
+.notificationBanner {
+  background: linear-gradient(135deg, #e3f2fd, #bbdefb);
+  border: 1px solid #2196f3;
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 2rem;
+  display: flex;
+  align-items: center;
+}
+
+.notificationContent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 1rem;
+
+  span {
+    color: #1565c0;
+    font-weight: 500;
+  }
+}
+
+.enableBtn {
+  background: #2196f3;
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: background 0.2s;
+
+  &:hover {
+    background: #1976d2;
+  }
 }
 
 .header {
@@ -120,7 +152,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 9999;
+  z-index: 10000;
 }
 
 .joinPrompt {
@@ -138,9 +170,176 @@
   margin-top: 0.8rem;
 }
 
-.joinPromptButtons button {
-  padding: 0.5rem 0.9rem;
-  border-radius: 6px;
-  border: none;
-  cursor: pointer;
+.remindersSection {
+  margin-bottom: 2rem;
+
+  h2 {
+    font-size: 1.4rem;
+    margin-top: 0;
+    margin-bottom: 1rem;
+    color: #333;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+}
+
+.remindersList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.reminderCard {
+  background: white;
+  padding: 1rem;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  border-left: 4px solid #4b6cb7;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: transform 0.2s, box-shadow 0.2s;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  }
+
+  &.urgent {
+    border-left-color: #ff6b6b;
+    background: linear-gradient(135deg, #fff5f5, #ffeaea);
+
+    .reminderTime strong {
+      color: #ff6b6b;
+    }
+  }
+}
+
+.reminderTime {
+  flex: 0 0 auto;
+  margin-right: 1rem;
+
+  strong {
+    color: #4b6cb7;
+    font-size: 1.1rem;
+  }
+}
+
+.reminderDetails {
+  flex: 1;
+
+  p {
+    margin: 0;
+    font-weight: 500;
+    color: #333;
+  }
+
+  small {
+    color: #666;
+    font-size: 0.85rem;
+  }
+}
+
+.reminderActions {
+  flex: 0 0 auto;
+}
+
+.upcomingSection {
+  margin-bottom: 2rem;
+
+  h2 {
+    font-size: 1.4rem;
+    margin-top: 0;
+    margin-bottom: 1rem;
+    color: #333;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+}
+
+.upcomingList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.upcomingCard {
+  background: white;
+  padding: 0.8rem 1rem;
+  border-radius: 8px;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: transform 0.2s, box-shadow 0.2s;
+
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
+  }
+}
+
+.upcomingTime {
+  flex: 0 0 auto;
+  margin-right: 1rem;
+
+  strong {
+    color: #4b6cb7;
+    font-size: 0.95rem;
+  }
+}
+
+.upcomingDetails {
+  flex: 1;
+
+  p {
+    margin: 0;
+    font-weight: 500;
+    color: #333;
+    font-size: 0.95rem;
+  }
+
+  small {
+    color: #666;
+    font-size: 0.8rem;
+  }
+}
+
+.upcomingStatus {
+  flex: 0 0 auto;
+}
+
+.statusBadge {
+  padding: 0.3rem 0.6rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-transform: capitalize;
+
+  &.pending {
+    background: #fff3cd;
+    color: #856404;
+  }
+
+  &.confirmed {
+    background: #d1ecf1;
+    color: #0c5460;
+  }
+
+  &.started {
+    background: #d4edda;
+    color: #155724;
+  }
+
+  &.completed {
+    background: #d1ecf1;
+    color: #0c5460;
+  }
+
+  &.cancelled {
+    background: #f8d7da;
+    color: #721c24;
+  }
 }

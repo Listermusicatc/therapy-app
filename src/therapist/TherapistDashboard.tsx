@@ -100,8 +100,8 @@ const TherapistDashboard = () => {
       console.error('Failed to mark appointment started', err);
       toast.push({ message: 'Failed to start session', type: 'error' });
     }
-    // navigate using the token only
-    navigate(`/video-session?room=${token}`);
+    // navigate using the full room name for consistency
+    navigate(`/video-session?room=${roomName}`);
   };
 
   // retry helper

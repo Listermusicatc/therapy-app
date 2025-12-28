@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
@@ -21,6 +21,7 @@ import GlobalJoinPrompt from './components/GlobalJoinPrompt';
 // Global Appointment Listener Component
 const GlobalAppointmentListener = () => {
   const toast = useToast();
+  const lastPromptedApptRef = useRef<string | null>(null);
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
@@ -46,29 +47,37 @@ const GlobalAppointmentListener = () => {
             if (startedAt && startedAt > oneHourAgo) {
               const token = data.roomToken || '';
               const room = token || `therapy-${docSnap.id}`;
+              const apptId = docSnap.id;
 
-              toast.push({
-                message: 'Your therapist started a session — join now!',
-                type: 'info'
-              });
+              // Avoid duplicate prompting for the same appointment
+              if (lastPromptedApptRef.current !== apptId) {
+                lastPromptedApptRef.current = apptId;
 
-              // Store join info in sessionStorage for cross-page access
-              sessionStorage.setItem('pendingJoin', JSON.stringify({
-                room,
-                apptId: docSnap.id,
-                timestamp: Date.now()
-              }));
+                toast.push({
+                  message: 'Your therapist started a session — join now!',
+                  type: 'info'
+                });
+
+                // Store join info in sessionStorage for cross-page access
+                sessionStorage.setItem('pendingJoin', JSON.stringify({
+                  room,
+                  apptId,
+                  timestamp: Date.now()
+                }));
+              }
             }
           }
         });
       } else {
         if (unsubscribe) unsubscribe();
+        lastPromptedApptRef.current = null;
       }
     });
 
     return () => {
       authUnsub();
       if (unsubscribe) unsubscribe();
+      lastPromptedApptRef.current = null;
     };
   }, [toast]);
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { auth, db } from '../firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs, query, orderBy, limit, onSnapshot, where, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, orderBy, limit, where, updateDoc } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 import styles from '../styles/Dashboard.module.scss';
@@ -11,37 +11,30 @@ const Dashboard: React.FC = () => {
   const [userName, setUserName] = useState('');
   const [recentMessages, setRecentMessages] = useState<any[]>([]);
   const [recentJournal, setRecentJournal] = useState<any[]>([]);
+  const [upcomingAppointments, setUpcomingAppointments] = useState<any[]>([]);
+  const [appointmentReminders, setAppointmentReminders] = useState<any[]>([]);
   const navigate = useNavigate();
   const toast = useToast();
-  const [joinPrompt, setJoinPrompt] = useState<{ room: string; apptId: string } | null>(null);
-  const [lastPromptAppt, setLastPromptAppt] = useState<string | null>(null);
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>('default');
 
   useEffect(() => {
-    let apptUnsub: (() => void) | null = null;
+    // Request notification permission
+    if ('Notification' in window) {
+      setNotificationPermission(Notification.permission);
+      if (Notification.permission === 'default') {
+        Notification.requestPermission().then(permission => {
+          setNotificationPermission(permission);
+        });
+      }
+    }
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
         const userRef = doc(db, 'users', user.uid);
         const snap = await getDoc(userRef);
         setUserName(snap.exists() ? snap.data().name || user.email : user.email);
-
-        // Check for pending join request from sessionStorage
-        const pendingJoin = sessionStorage.getItem('pendingJoin');
-        if (pendingJoin) {
-          try {
-            const joinData = JSON.parse(pendingJoin);
-            const timestamp = joinData.timestamp;
-            const now = Date.now();
-            // Only show if less than 5 minutes old
-            if (now - timestamp < 5 * 60 * 1000) {
-              setJoinPrompt({ room: joinData.room, apptId: joinData.apptId });
-              setLastPromptAppt(joinData.apptId);
-            } else {
-              sessionStorage.removeItem('pendingJoin');
-            }
-          } catch (e) {
-            sessionStorage.removeItem('pendingJoin');
-          }
-        }
 
         // Recent messages
         const msgQuery = query(
@@ -83,35 +76,69 @@ const Dashboard: React.FC = () => {
           }
         }
 
-        // Listen for appointment start events for this user and prompt to join
-        const apptQuery = query(
+        // Fetch upcoming appointments for reminders
+        const upcomingQuery = query(
           collection(db, 'appointments'),
           where('userId', '==', user.uid),
-          where('status', '==', 'started')
+          where('status', 'in', ['pending', 'confirmed'])
         );
-        apptUnsub = onSnapshot(apptQuery, (snap) => {
-          if (!snap.empty) {
-            const docSnap = snap.docs[0];
-            const data = docSnap.data() as any;
-            const startedAt = data.startedAt?.toDate();
-            const now = new Date();
-            const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
-            if (startedAt && startedAt > oneHourAgo) {
-              const token = data.roomToken || '';
-              const room = token || `therapy-${docSnap.id}`;
-              // avoid prompting repeatedly for same appt
-              if (lastPromptAppt !== docSnap.id) {
-                setLastPromptAppt(docSnap.id);
-                setJoinPrompt({ room, apptId: docSnap.id });
-                toast.push({ message: 'Your therapist started a session — join now', type: 'info' });
+        const upcomingSnap = await getDocs(upcomingQuery);
+        const upcoming = upcomingSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
-                // Store in sessionStorage for cross-page persistence
-                sessionStorage.setItem('pendingJoin', JSON.stringify({
-                  room,
-                  apptId: docSnap.id,
-                  timestamp: Date.now()
-                }));
-              }
+        // Filter and sort upcoming appointments
+        const currentTime = new Date();
+        const futureAppointments = upcoming
+          .filter((appt: any) => {
+            if (!appt.date || !appt.time) return false;
+            const apptDateTime = new Date(`${appt.date}T${appt.time}`);
+            return apptDateTime > currentTime;
+          })
+          .sort((a: any, b: any) => {
+            const dateA = new Date(`${a.date}T${a.time}`);
+            const dateB = new Date(`${b.date}T${b.time}`);
+            return dateA.getTime() - dateB.getTime();
+          })
+          .slice(0, 5); // Show next 5 upcoming appointments
+
+        setUpcomingAppointments(futureAppointments);
+
+        // Set up reminders for appointments coming up soon
+        const reminders = futureAppointments
+          .map((appt: any) => {
+            const apptDateTime = new Date(`${appt.date}T${appt.time}`);
+            const timeDiff = apptDateTime.getTime() - currentTime.getTime();
+            const hoursDiff = timeDiff / (1000 * 60 * 60);
+
+            if (hoursDiff <= 24 && hoursDiff > 0) {
+              return {
+                ...appt,
+                hoursUntil: Math.round(hoursDiff * 10) / 10,
+                timeUntil: hoursDiff < 1 ?
+                  `${Math.round(hoursDiff * 60)} minutes` :
+                  `${Math.round(hoursDiff * 10) / 10} hours`
+              };
+            }
+            return null;
+          })
+          .filter(Boolean);
+
+        setAppointmentReminders(reminders);
+
+        // Show toast notifications for very upcoming appointments
+        reminders.forEach((reminder: any) => {
+          if (reminder.hoursUntil <= 2) {
+            toast.push({
+              message: `Appointment in ${reminder.timeUntil} with your therapist`,
+              type: 'info'
+            });
+
+            // Show browser notification if permission granted
+            if (notificationPermission === 'granted' && reminder.hoursUntil <= 1) {
+              new Notification('Upcoming Therapy Session', {
+                body: `Your appointment starts in ${reminder.timeUntil}`,
+                icon: '/favicon.ico',
+                tag: `appointment-${reminder.id}`
+              });
             }
           }
         });
@@ -123,24 +150,9 @@ const Dashboard: React.FC = () => {
 
     return () => {
       unsubscribe();
-      if (typeof apptUnsub === 'function') apptUnsub();
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigate]);
-
-  const handleJoin = (room?: string) => {
-    if (!room && !joinPrompt) return;
-    const roomToJoin = room || joinPrompt?.room;
-    if (!roomToJoin) return;
-    setJoinPrompt(null);
-    sessionStorage.removeItem('pendingJoin');
-    navigate(`/video-session?room=${roomToJoin}`);
-  };
-
-  const dismissPrompt = () => {
-    setJoinPrompt(null);
-    sessionStorage.removeItem('pendingJoin');
-  };
+  }, [navigate, toast]);
 
   const handleLogout = async () => {
     await signOut(auth);
@@ -171,9 +183,104 @@ const Dashboard: React.FC = () => {
             <h3>📔 My Journal</h3>
             <p>Write and reflect</p>
           </div>
+          <div className={styles.card} onClick={() => navigate('/dashboard/appointments')}>
+            <h3>📅 My Appointments</h3>
+            <p>View and manage sessions</p>
+          </div>
         </div>
 
+        {notificationPermission === 'default' && (
+          <div className={styles.notificationBanner}>
+            <div className={styles.notificationContent}>
+              <span>🔔 Enable notifications to get reminded about your upcoming therapy sessions</span>
+              <button
+                onClick={() => {
+                  if ('Notification' in window) {
+                    Notification.requestPermission().then(permission => {
+                      setNotificationPermission(permission);
+                      if (permission === 'granted') {
+                        toast.push({ message: 'Notifications enabled!', type: 'success' });
+                      }
+                    });
+                  }
+                }}
+                className={styles.enableBtn}
+              >
+                Enable Notifications
+              </button>
+            </div>
+          </div>
+        )}
+
         <section className={styles.recentSection}>
+          {appointmentReminders.length > 0 && (
+            <div className={styles.remindersSection}>
+              <h2>🔔 Upcoming Appointments</h2>
+              <div className={styles.remindersList}>
+                {appointmentReminders.map((reminder: any) => (
+                  <div key={reminder.id} className={`${styles.reminderCard} ${reminder.hoursUntil <= 2 ? styles.urgent : ''}`}>
+                    <div className={styles.reminderTime}>
+                      <strong>In {reminder.timeUntil}</strong>
+                    </div>
+                    <div className={styles.reminderDetails}>
+                      <p>{reminder.date} at {reminder.time}</p>
+                      <small>with your therapist</small>
+                    </div>
+                    <div className={styles.reminderActions}>
+                      <button
+                        onClick={() => navigate('/dashboard/appointments')}
+                        className={styles.viewBtn}
+                      >
+                        View Details
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {upcomingAppointments.length > 0 && (
+            <div className={styles.upcomingSection}>
+              <h2>📅 All Upcoming Sessions</h2>
+              <div className={styles.upcomingList}>
+                {upcomingAppointments.map((appt: any) => {
+                  const apptDateTime = new Date(`${appt.date}T${appt.time}`);
+                  const now = new Date();
+                  const timeDiff = apptDateTime.getTime() - now.getTime();
+                  const daysDiff = Math.floor(timeDiff / (1000 * 60 * 60 * 24));
+                  const hoursDiff = Math.floor((timeDiff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+
+                  let timeLabel = '';
+                  if (daysDiff > 0) {
+                    timeLabel = `In ${daysDiff} day${daysDiff > 1 ? 's' : ''}`;
+                  } else if (hoursDiff > 0) {
+                    timeLabel = `In ${hoursDiff} hour${hoursDiff > 1 ? 's' : ''}`;
+                  } else {
+                    timeLabel = 'Today';
+                  }
+
+                  return (
+                    <div key={appt.id} className={styles.upcomingCard}>
+                      <div className={styles.upcomingTime}>
+                        <strong>{timeLabel}</strong>
+                      </div>
+                      <div className={styles.upcomingDetails}>
+                        <p>{appt.date} at {appt.time}</p>
+                        <small>with your therapist</small>
+                      </div>
+                      <div className={styles.upcomingStatus}>
+                        <span className={`${styles.statusBadge} ${styles[appt.status]}`}>
+                          {appt.status}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <h2>Recent Messages</h2>
           <ul>
             {recentMessages.length > 0 ? recentMessages.map((msg, i) => (
@@ -192,17 +299,6 @@ const Dashboard: React.FC = () => {
             )) : <p>No recent journal entries yet.</p>}
           </ul>
         </section>
-        {joinPrompt && (
-          <div className={styles.joinPromptOverlay}>
-            <div className={styles.joinPrompt}>
-              <p>Your therapist started a session.</p>
-              <div className={styles.joinPromptButtons}>
-                <button onClick={() => handleJoin(joinPrompt.room)}>Join Now</button>
-                <button onClick={dismissPrompt}>Dismiss</button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </Layout>
   );

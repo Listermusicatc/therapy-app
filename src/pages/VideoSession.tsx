@@ -50,9 +50,49 @@ const VideoSession = () => {
         return;
       }
 
+      // Wait for authentication if user is not yet available
+      let user = auth.currentUser;
+      if (!user) {
+        // Wait up to 5 seconds for authentication
+        await new Promise<void>((resolve) => {
+          const unsubscribe = auth.onAuthStateChanged((u) => {
+            if (u) {
+              user = u;
+              unsubscribe();
+              resolve();
+            }
+          });
+          setTimeout(() => {
+            unsubscribe();
+            resolve();
+          }, 5000);
+        });
+      }
+
+      if (!user) {
+        setAuthorized(false);
+        setErrorMessage('You must be logged in to join this session');
+        return;
+      }
+
       try {
-        const q = query(collection(db, 'appointments'), where('roomToken', '==', roomToken));
+        console.log('VideoSession: Looking up appointment with roomToken:', roomToken);
+        
+        // Check if roomToken is a full room name (starts with 'therapy-') or just a token
+        let queryRoomToken = roomToken;
+        if (roomToken.startsWith('therapy-')) {
+          // Extract the token part from the full room name
+          const parts = roomToken.split('-');
+          if (parts.length >= 3) {
+            queryRoomToken = parts[parts.length - 1]; // Last part is the token
+          }
+        }
+        
+        console.log('VideoSession: Using query token:', queryRoomToken);
+        const q = query(collection(db, 'appointments'), where('roomToken', '==', queryRoomToken));
         const snaps = await getDocs(q);
+        console.log('VideoSession: Found appointments:', snaps.docs.length);
+        
         if (snaps.empty) {
           setAuthorized(false);
           setErrorMessage('Session not found');
@@ -61,8 +101,12 @@ const VideoSession = () => {
 
         const apptSnap = snaps.docs[0];
         const appt = apptSnap.data() as any;
-        const user = auth.currentUser;
+        console.log('VideoSession: Appointment data:', { userId: appt.userId, therapistId: appt.therapistId, status: appt.status });
+        console.log('VideoSession: Current user:', user?.uid);
+        
         const isParticipant = user && (user.uid === appt.userId || user.uid === appt.therapistId);
+        console.log('VideoSession: Is participant:', isParticipant);
+        
         if (!isParticipant) {
           setAuthorized(false);
           setErrorMessage('You are not authorized to join this session');
@@ -77,20 +121,56 @@ const VideoSession = () => {
         if (!mounted) return;
 
         const domain = 'meet.jit.si';
-        const realRoomName = `therapy-${apptSnap.id}-${roomToken}`;
+        let realRoomName;
+        if (roomToken.startsWith('therapy-')) {
+          // Room parameter is already the full room name
+          realRoomName = roomToken;
+        } else {
+          // Construct full room name from appointment data
+          realRoomName = `therapy-${apptSnap.id}-${roomToken}`;
+        }
+        console.log('VideoSession: Joining room:', realRoomName);
+        
         const options = {
           roomName: realRoomName,
           parentNode: jitsiContainerRef.current,
           width: '100%',
           height: 700,
+          // Config improvements for better UX & connectivity
           configOverwrite: {
-            prejoinPageEnabled: true,
+            // skip prejoin to reduce clicks (will auto-join if allowed)
+            prejoinPageEnabled: false,
+            // join muted by default to avoid sudden audio
+            startWithAudioMuted: true,
+            startWithVideoMuted: false,
+            // reduce bandwidth usage for low-bandwidth users
+            channelLastN: 3,
+            startBitrate: 200,
+            enableLayerSuspension: true,
+            // disable unnecessary features that may impact performance
+            openBridgeChannel: true,
           },
           interfaceConfigOverwrite: {
             SHOW_JITSI_WATERMARK: false,
             SHOW_PROMOTIONAL_CLOSE_PAGE: false,
             DEFAULT_BACKGROUND: '#f5f6f8',
+            // simplify toolbar
+            TOOLBAR_BUTTONS: [
+              'microphone',
+              'camera',
+              'desktop',
+              'hangup',
+              'chat',
+              'raisehand',
+              'tileview'
+            ],
+            // avoid distracting notifications inside the Jitsi UI
+            NOTIFICATION_TIMEOUT: 2000,
           },
+          userInfo: {
+            // show friendly name when available
+            displayName: auth.currentUser?.displayName || auth.currentUser?.email || 'Guest'
+          }
         };
 
         const jitsiApi = new window.JitsiMeetExternalAPI(domain, options);

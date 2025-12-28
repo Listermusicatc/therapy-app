@@ -7,7 +7,6 @@ const GlobalJoinPrompt = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Check for pending join request from sessionStorage
     const checkPendingJoin = () => {
       const pendingJoin = sessionStorage.getItem('pendingJoin');
       if (pendingJoin) {
@@ -24,21 +23,31 @@ const GlobalJoinPrompt = () => {
         } catch (e) {
           sessionStorage.removeItem('pendingJoin');
         }
+      } else {
+        setJoinPrompt(null);
       }
     };
 
+    // Check immediately
     checkPendingJoin();
-    // Check every 10 seconds
-    const interval = setInterval(checkPendingJoin, 10000);
+    
+    // Check every 2 seconds for more responsive updates
+    const interval = setInterval(checkPendingJoin, 2000);
 
     return () => clearInterval(interval);
   }, []);
 
   const handleJoin = () => {
     if (!joinPrompt) return;
-    sessionStorage.removeItem('pendingJoin');
-    setJoinPrompt(null);
-    navigate(`/video-session?room=${joinPrompt.room}`);
+    try {
+      sessionStorage.removeItem('pendingJoin');
+      setJoinPrompt(null);
+      navigate(`/video-session?room=${joinPrompt.room}`);
+    } catch (error) {
+      console.error('Failed to navigate to video session:', error);
+      // Fallback: try again or show error
+      alert('Failed to join session. Please try again.');
+    }
   };
 
   const dismissPrompt = () => {

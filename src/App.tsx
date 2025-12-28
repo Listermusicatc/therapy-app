@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
@@ -21,7 +21,6 @@ import GlobalJoinPrompt from './components/GlobalJoinPrompt';
 // Global Appointment Listener Component
 const GlobalAppointmentListener = () => {
   const toast = useToast();
-  const lastPromptedApptRef = useRef<string | null>(null);
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
@@ -49,9 +48,11 @@ const GlobalAppointmentListener = () => {
               const room = token || `therapy-${docSnap.id}`;
               const apptId = docSnap.id;
 
-              // Avoid duplicate prompting for the same appointment
-              if (lastPromptedApptRef.current !== apptId) {
-                lastPromptedApptRef.current = apptId;
+              // Check if we have already prompted for this appointment in this session
+              const promptedKey = `prompted-${apptId}`;
+              if (!sessionStorage.getItem(promptedKey)) {
+                // Mark as prompted
+                sessionStorage.setItem(promptedKey, 'true');
 
                 toast.push({
                   message: 'Your therapist started a session — join now!',
@@ -70,14 +71,12 @@ const GlobalAppointmentListener = () => {
         });
       } else {
         if (unsubscribe) unsubscribe();
-        lastPromptedApptRef.current = null;
       }
     });
 
     return () => {
       authUnsub();
       if (unsubscribe) unsubscribe();
-      lastPromptedApptRef.current = null;
     };
   }, [toast]);
 

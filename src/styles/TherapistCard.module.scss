@@ -29,6 +29,34 @@
     margin-bottom: 0.5rem;
   }
 
+  .rating {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    margin-bottom: 0.75rem;
+
+    .stars {
+      display: flex;
+      gap: 2px;
+
+      .starFilled {
+        color: #ffc107;
+        font-size: 1rem;
+      }
+
+      .starEmpty {
+        color: #ddd;
+        font-size: 1rem;
+      }
+    }
+
+    .ratingText {
+      font-size: 0.8rem;
+      color: #666;
+    }
+  }
+
   .bookBtn {
     background: #4b6cb7;
     color: white;

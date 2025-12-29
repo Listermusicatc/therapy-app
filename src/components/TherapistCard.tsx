@@ -8,11 +8,21 @@ interface TherapistCardProps {
     specialization?: string;
     bio?: string;
     avatar?: string;
+    rating?: number;
+    reviewCount?: number;
   };
   onClick: () => void;
 }
 
 const TherapistCard: React.FC<TherapistCardProps> = ({ therapist, onClick }) => {
+  const renderStars = (rating: number) => {
+    return Array.from({ length: 5 }, (_, i) => (
+      <span key={i} className={i < rating ? styles.starFilled : styles.starEmpty}>
+        ★
+      </span>
+    ));
+  };
+
   return (
     <div className={styles.card} onClick={onClick}>
       <img
@@ -22,6 +32,18 @@ const TherapistCard: React.FC<TherapistCardProps> = ({ therapist, onClick }) => 
       />
       <h3>{therapist.name}</h3>
       <p className={styles.specialization}>{therapist.specialization}</p>
+
+      {therapist.rating && (
+        <div className={styles.rating}>
+          <div className={styles.stars}>
+            {renderStars(Math.round(therapist.rating))}
+          </div>
+          <span className={styles.ratingText}>
+            {therapist.rating.toFixed(1)} ({therapist.reviewCount || 0} reviews)
+          </span>
+        </div>
+      )}
+
       <button className={styles.bookBtn}>Book Now</button>
     </div>
   );

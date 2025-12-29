@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import Layout from '../components/Layout';
 import TherapistCard from '../components/TherapistCard';
@@ -15,8 +15,33 @@ const Therapists = () => {
   useEffect(() => {
     const fetchTherapists = async () => {
       const snapshot = await getDocs(collection(db, 'therapists'));
-      const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setTherapists(docs);
+      const therapistsData = await Promise.all(
+        snapshot.docs.map(async (docSnap) => {
+          const therapist: any = { id: docSnap.id, ...docSnap.data() };
+
+          // Fetch reviews for this therapist
+          const reviewsQuery = query(
+            collection(db, 'reviews'),
+            where('therapistId', '==', docSnap.id)
+          );
+          const reviewsSnap = await getDocs(reviewsQuery);
+          const reviews = reviewsSnap.docs.map(reviewDoc => reviewDoc.data());
+
+          // Calculate average rating
+          if (reviews.length > 0) {
+            const totalRating = reviews.reduce((sum: number, review: any) => sum + (review.rating || 0), 0);
+            therapist.rating = totalRating / reviews.length;
+            therapist.reviewCount = reviews.length;
+          } else {
+            therapist.rating = 0;
+            therapist.reviewCount = 0;
+          }
+
+          return therapist;
+        })
+      );
+
+      setTherapists(therapistsData);
       setLoading(false);
     };
     fetchTherapists();

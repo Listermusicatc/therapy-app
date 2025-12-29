@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
-import Layout from '../components/Layout';
 import TherapistCard from '../components/TherapistCard';
 import TherapistProfileModal from '../components/TherapistProfileModal';
 import styles from '../styles/Therapists.module.scss';
@@ -53,8 +52,7 @@ const Therapists = () => {
   );
 
   return (
-    <Layout>
-      <div className={styles.therapistsPage}>
+    <div className={styles.therapistsPage}>
         <h1>Find a Therapist</h1>
         <p>Browse and book a session with professional therapists.</p>
 
@@ -89,7 +87,6 @@ const Therapists = () => {
           />
         )}
       </div>
-    </Layout>
   );
 };
 

@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { doc, updateDoc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import Layout from '../components/Layout';
 import styles from '../styles/TherapistAvailability.module.scss';
 
 const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -172,12 +171,11 @@ const TherapistAvailability = () => {
   };
 
   if (loading) {
-    return <Layout><div className={styles.loading}>Loading availability...</div></Layout>;
+    return <div className={styles.loading}>Loading availability...</div>;
   }
 
   return (
-    <Layout>
-      <div className={styles.availabilityContainer}>
+    <div className={styles.availabilityContainer}>
         <div className={styles.header}>
           <h2>🕒 Set Your Availability</h2>
           <p>Click on time slots to toggle your availability. Clients can only book during your available times.</p>
@@ -275,7 +273,6 @@ const TherapistAvailability = () => {
           </button>
         </div>
       </div>
-    </Layout>
   );
 };
 

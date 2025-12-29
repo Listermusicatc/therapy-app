@@ -10,7 +10,6 @@ import {
   orderBy
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import Layout from '../components/Layout';
 import styles from '../styles/Journal.module.scss';
 
 const Journal = () => {
@@ -96,8 +95,7 @@ const Journal = () => {
   };
 
   return (
-    <Layout>
-      <div className={styles.journalPage}>
+    <div className={styles.journalPage}>
         <div className={styles.mainContent}>
           <h1>My Journal</h1>
           <p>Write and reflect on your journey 🌱</p>
@@ -180,7 +178,6 @@ const Journal = () => {
           </div>
         )}
       </div>
-    </Layout>
   );
 };
 

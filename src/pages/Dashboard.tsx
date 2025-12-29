@@ -3,7 +3,6 @@ import { auth, db } from '../firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { collection, doc, getDoc, getDocs, query, orderBy, limit, where, updateDoc } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
-import Layout from '../components/Layout';
 import styles from '../styles/Dashboard.module.scss';
 import { useToast } from '../context/ToastContext';
 
@@ -160,8 +159,7 @@ const Dashboard: React.FC = () => {
   };
 
   return (
-    <Layout>
-      <div className={styles.dashboardContainer}>
+    <div className={styles.dashboardContainer}>
         <header className={styles.header}>
           <div>
             <h1>Welcome, {userName}</h1>
@@ -213,94 +211,101 @@ const Dashboard: React.FC = () => {
         )}
 
         <section className={styles.recentSection}>
-          {appointmentReminders.length > 0 && (
-            <div className={styles.remindersSection}>
-              <h2>🔔 Upcoming Appointments</h2>
-              <div className={styles.remindersList}>
-                {appointmentReminders.map((reminder: any) => (
-                  <div key={reminder.id} className={`${styles.reminderCard} ${reminder.hoursUntil <= 2 ? styles.urgent : ''}`}>
-                    <div className={styles.reminderTime}>
-                      <strong>In {reminder.timeUntil}</strong>
-                    </div>
-                    <div className={styles.reminderDetails}>
-                      <p>{reminder.date} at {reminder.time}</p>
-                      <small>with your therapist</small>
-                    </div>
-                    <div className={styles.reminderActions}>
-                      <button
-                        onClick={() => navigate('/dashboard/appointments')}
-                        className={styles.viewBtn}
-                      >
-                        View Details
-                      </button>
-                    </div>
+          <div className={styles.recentContent}>
+            <div className={styles.contentWrapper}>
+              {appointmentReminders.length > 0 && (
+                <div className={styles.remindersSection}>
+                  <h2>🔔 Upcoming Appointments</h2>
+                  <div className={styles.remindersList}>
+                    {appointmentReminders.map((reminder: any) => (
+                      <div key={reminder.id} className={`${styles.reminderCard} ${reminder.hoursUntil <= 2 ? styles.urgent : ''}`}>
+                        <div className={styles.reminderTime}>
+                          <strong>In {reminder.timeUntil}</strong>
+                        </div>
+                        <div className={styles.reminderDetails}>
+                          <p>{reminder.date} at {reminder.time}</p>
+                          <small>with your therapist</small>
+                        </div>
+                        <div className={styles.reminderActions}>
+                          <button
+                            onClick={() => navigate('/dashboard/appointments')}
+                            className={styles.viewBtn}
+                          >
+                            View Details
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                </div>
+              )}
+
+              {upcomingAppointments.length > 0 && (
+                <div className={styles.upcomingSection}>
+                  <h2>📅 All Upcoming Sessions</h2>
+                  <div className={styles.upcomingList}>
+                    {upcomingAppointments.map((appt: any) => {
+                      const apptDateTime = new Date(`${appt.date}T${appt.time}`);
+                      const now = new Date();
+                      const timeDiff = apptDateTime.getTime() - now.getTime();
+                      const daysDiff = Math.floor(timeDiff / (1000 * 60 * 60 * 24));
+                      const hoursDiff = Math.floor((timeDiff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+
+                      let timeLabel = '';
+                      if (daysDiff > 0) {
+                        timeLabel = `In ${daysDiff} day${daysDiff > 1 ? 's' : ''}`;
+                      } else if (hoursDiff > 0) {
+                        timeLabel = `In ${hoursDiff} hour${hoursDiff > 1 ? 's' : ''}`;
+                      } else {
+                        timeLabel = 'Today';
+                      }
+
+                      return (
+                        <div key={appt.id} className={styles.upcomingCard}>
+                          <div className={styles.upcomingTime}>
+                            <strong>{timeLabel}</strong>
+                          </div>
+                          <div className={styles.upcomingDetails}>
+                            <p>{appt.date} at {appt.time}</p>
+                            <small>with your therapist</small>
+                          </div>
+                          <div className={styles.upcomingStatus}>
+                            <span className={`${styles.statusBadge} ${styles[appt.status]}`}>
+                              {appt.status}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className={styles.recentMessagesSection}>
+                <h2>Recent Messages</h2>
+                <ul>
+                  {recentMessages.length > 0 ? recentMessages.map((msg, i) => (
+                    <li key={i}>
+                      <strong>{msg.sender || 'Anonymous'}:</strong> {msg.text}
+                    </li>
+                  )) : <p>No recent messages yet.</p>}
+                </ul>
+              </div>
+
+              <div className={styles.recentJournalSection}>
+                <h2>Recent Journal Entries</h2>
+                <ul>
+                  {recentJournal.length > 0 ? recentJournal.map((entry, i) => (
+                    <li key={i}>
+                      <strong>{entry.title || 'Untitled'}</strong> — {entry.content?.slice(0, 50)}...
+                    </li>
+                  )) : <p>No recent journal entries yet.</p>}
+                </ul>
               </div>
             </div>
-          )}
-
-          {upcomingAppointments.length > 0 && (
-            <div className={styles.upcomingSection}>
-              <h2>📅 All Upcoming Sessions</h2>
-              <div className={styles.upcomingList}>
-                {upcomingAppointments.map((appt: any) => {
-                  const apptDateTime = new Date(`${appt.date}T${appt.time}`);
-                  const now = new Date();
-                  const timeDiff = apptDateTime.getTime() - now.getTime();
-                  const daysDiff = Math.floor(timeDiff / (1000 * 60 * 60 * 24));
-                  const hoursDiff = Math.floor((timeDiff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-
-                  let timeLabel = '';
-                  if (daysDiff > 0) {
-                    timeLabel = `In ${daysDiff} day${daysDiff > 1 ? 's' : ''}`;
-                  } else if (hoursDiff > 0) {
-                    timeLabel = `In ${hoursDiff} hour${hoursDiff > 1 ? 's' : ''}`;
-                  } else {
-                    timeLabel = 'Today';
-                  }
-
-                  return (
-                    <div key={appt.id} className={styles.upcomingCard}>
-                      <div className={styles.upcomingTime}>
-                        <strong>{timeLabel}</strong>
-                      </div>
-                      <div className={styles.upcomingDetails}>
-                        <p>{appt.date} at {appt.time}</p>
-                        <small>with your therapist</small>
-                      </div>
-                      <div className={styles.upcomingStatus}>
-                        <span className={`${styles.statusBadge} ${styles[appt.status]}`}>
-                          {appt.status}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <h2>Recent Messages</h2>
-          <ul>
-            {recentMessages.length > 0 ? recentMessages.map((msg, i) => (
-              <li key={i}>
-                <strong>{msg.sender || 'Anonymous'}:</strong> {msg.text}
-              </li>
-            )) : <p>No recent messages yet.</p>}
-          </ul>
-
-          <h2>Recent Journal Entries</h2>
-          <ul>
-            {recentJournal.length > 0 ? recentJournal.map((entry, i) => (
-              <li key={i}>
-                <strong>{entry.title || 'Untitled'}</strong> — {entry.content?.slice(0, 50)}...
-              </li>
-            )) : <p>No recent journal entries yet.</p>}
-          </ul>
+          </div>
         </section>
       </div>
-    </Layout>
   );
 };
 

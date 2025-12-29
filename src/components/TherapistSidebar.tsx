@@ -15,7 +15,6 @@ const TherapistSidebar = () => {
         <li className={isActive('/therapist') && !location.pathname.includes('/therapist/') ? styles.active : ''} onClick={() => navigate('/therapist')}>🏠 Dashboard</li>
         <li className={isActive('/therapist/appointments') ? styles.active : ''} onClick={() => navigate('/therapist/appointments')}>📅 Appointments</li>
         <li className={isActive('/therapist/availability') ? styles.active : ''} onClick={() => navigate('/therapist/availability')}>🕒 Availability</li>
-        <li className={isActive('/therapist/appointments') ? styles.active : ''} onClick={() => navigate('/therapist/appointments')}>👥 Clients</li>
         <li className={isActive('/therapist/messages') ? styles.active : ''} onClick={() => navigate('/therapist/messages')}>💬 Messages</li>
         <li className={isActive('/therapist/profile') ? styles.active : ''} onClick={() => navigate('/therapist/profile')}>👤 Profile</li>
       </ul>

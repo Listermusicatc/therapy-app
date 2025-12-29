@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { doc, updateDoc, serverTimestamp, collection, query, where, getDocs } from 'firebase/firestore';
 import { db, auth } from '../firebase';
-import Layout from '../components/Layout';
 import styles from '../styles/VideoSession.module.scss';
 
 declare global {
@@ -236,8 +235,7 @@ const VideoSession = () => {
   };
 
   return (
-    <Layout>
-      <div className={styles.videoSessionPage}>
+    <div className={styles.videoSessionPage}>
         <div className={styles.header}>
           <h2>Video Therapy Session</h2>
           <div className={styles.controls}>
@@ -252,7 +250,6 @@ const VideoSession = () => {
         )}
         <div ref={jitsiContainerRef} className={styles.jitsiContainer}></div>
       </div>
-    </Layout>
   );
 };
 

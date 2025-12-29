@@ -1,10 +1,11 @@
 import React from 'react';
+import { Outlet } from 'react-router-dom';
 import { useRole } from '../context/RoleContext';
 import ClientSidebar from './ClientSidebar';
 import TherapistSidebar from './TherapistSidebar';
 import styles from '../styles/Layout.module.scss';
 
-const Layout = ({ children }: { children: React.ReactNode }) => {
+const Layout = () => {
   const { role, loading } = useRole();
 
   if (loading || role === null) {
@@ -18,7 +19,7 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
   return (
     <div className={styles.layout}>
       {role === 'therapist' ? <TherapistSidebar /> : <ClientSidebar />}
-      <main className={styles.main}>{children}</main>
+      <main className={styles.main}><Outlet /></main>
     </div>
   );
 };

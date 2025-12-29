@@ -13,7 +13,6 @@ import {
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { useNavigate } from 'react-router-dom';
 import { auth, db, storage } from '../firebase';
-import Layout from '../components/Layout';
 import { useToast } from '../context/ToastContext';
 import { Calendar, dateFnsLocalizer } from 'react-big-calendar';
 import { format, parse, startOfWeek, getDay } from 'date-fns';
@@ -488,8 +487,7 @@ END:VEVENT
     .slice(0, 5);
 
   return (
-    <Layout>
-      <div className={styles.dashboardContainer}>
+    <div className={styles.dashboardContainer}>
         <header className={styles.header}>
           <div>
             <h1>Therapist Dashboard</h1>
@@ -513,7 +511,9 @@ END:VEVENT
           <div className={styles.card}><h3>Cancelled</h3><p>{cancelled.length}</p></div>
         </div>
 
-        <div className={styles.calendarSection}>
+        <div className={styles.mainContent}>
+          <div className={styles.contentWrapper}>
+            <div className={styles.calendarSection}>
           <div className={styles.calendarHeader}>
             <h2>Appointment Calendar</h2>
             <button 
@@ -704,9 +704,10 @@ END:VEVENT
             </div>
           </div>
         )}
-
-        {showSettings && (
-          <div className={styles.modalOverlay}>
+        </div>
+        </div>
+          {showSettings && (
+            <div className={styles.modalOverlay}>
             <div className={styles.modalContent}>
               <h2>Edit Profile</h2>
               <input type="file" accept="image/*" onChange={handleUpload} />
@@ -758,7 +759,6 @@ END:VEVENT
           </div>
         )}
       </div>
-    </Layout>
   );
 };
 

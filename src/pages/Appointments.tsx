@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import Layout from '../components/Layout';
 import { Calendar, dateFnsLocalizer } from 'react-big-calendar';
 import { format, parse, startOfWeek, getDay } from 'date-fns';
 import 'react-big-calendar/lib/css/react-big-calendar.css';
@@ -42,8 +41,7 @@ const Appointments = () => {
   };
 
   return (
-    <Layout>
-      <div className={styles.appointmentsPage}>
+    <div className={styles.appointmentsPage}>
         <h1>Book an Appointment</h1>
 
         <Calendar
@@ -75,7 +73,6 @@ const Appointments = () => {
           </div>
         )}
       </div>
-    </Layout>
   );
 };
 

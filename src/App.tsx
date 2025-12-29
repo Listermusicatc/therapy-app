@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Chatrooms from './pages/Chatrooms';
@@ -17,6 +17,7 @@ import { auth, db } from './firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import GlobalJoinPrompt from './components/GlobalJoinPrompt';
+import Layout from './components/Layout';
 
 // Global Appointment Listener Component
 const GlobalAppointmentListener = () => {
@@ -110,20 +111,24 @@ function App() {
 
               {/* Client route tree (allows unauthenticated 'user' as well) */}
               <Route path="/dashboard" element={<RoleGuard allowedRole={Role.Client} />}>
-                <Route index element={<Dashboard />} />
-                <Route path="messages" element={<Chatrooms />} />
-                <Route path="journal" element={<Journal />} />
-                <Route path="find-therapists" element={<Therapists />} />
-                <Route path="appointments" element={<Appointments />} />
+                <Route element={<Layout />}>
+                  <Route index element={<Dashboard />} />
+                  <Route path="appointments" element={<Appointments />} />
+                  <Route path="messages" element={<Chatrooms />} />
+                  <Route path="journal" element={<Journal />} />
+                  <Route path="find-therapists" element={<Therapists />} />
+                </Route>
               </Route>
 
               {/* Therapist route tree */}
               <Route path="/therapist" element={<RoleGuard allowedRole={Role.Therapist} />}>
-                <Route index element={<TherapistDashboard />} />
-                <Route path="appointments" element={<TherapistDashboard />} />
-                <Route path="availability" element={<TherapistAvailability />} />
-                <Route path="messages" element={<Chatrooms />} />
-                <Route path="profile" element={<ProfileSetup />} />
+                <Route element={<Layout />}>
+                  <Route index element={<TherapistDashboard />} />
+                  <Route path="appointments" element={<TherapistDashboard />} />
+                  <Route path="availability" element={<TherapistAvailability />} />
+                  <Route path="messages" element={<Chatrooms />} />
+                  <Route path="profile" element={<ProfileSetup />} />
+                </Route>
               </Route>
 
               {/* Fallback */}

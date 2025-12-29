@@ -3,7 +3,6 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { auth, db } from '../firebase';
 import { collection, addDoc, serverTimestamp, doc, getDoc } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
-import Layout from '../components/Layout';
 import styles from '../styles/Booking.module.scss';
 
 const Booking = () => {
@@ -117,8 +116,7 @@ const Booking = () => {
   };
 
   return (
-    <Layout>
-      <div className={styles.bookingPage}>
+    <div className={styles.bookingPage}>
         <h1>Book a Session with {therapistName}</h1>
         <form onSubmit={handleBooking} className={styles.bookingForm}>
           <label>
@@ -158,7 +156,6 @@ const Booking = () => {
           </button>
         </form>
       </div>
-    </Layout>
   );
 };
 

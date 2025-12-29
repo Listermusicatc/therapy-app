@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import Layout from '../components/Layout';
 import styles from '../styles/VideoSession.module.scss';
 
 const PreJoinScreen = () => {
@@ -26,8 +25,7 @@ const PreJoinScreen = () => {
   };
 
   return (
-    <Layout>
-      <div className={styles.preJoin}>
+    <div className={styles.preJoin}>
         <h2>Get Ready to Join</h2>
         <input
           type="text"
@@ -57,7 +55,6 @@ const PreJoinScreen = () => {
 
         <button onClick={handleJoin}>Join Session</button>
       </div>
-    </Layout>
   );
 };
 

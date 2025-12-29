@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { collection, addDoc, onSnapshot, orderBy, query, Timestamp } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import Layout from '../components/Layout';
 import styles from '../styles/Chatrooms.module.scss';
 
 const Chatrooms = () => {
@@ -45,8 +44,7 @@ const Chatrooms = () => {
   };
 
   return (
-    <Layout>
-      <div className={styles.chatroomsPage}>
+    <div className={styles.chatroomsPage}>
         {!joined ? (
           <div className={styles.roomList}>
             <div
@@ -85,7 +83,6 @@ const Chatrooms = () => {
           </div>
         )}
       </div>
-    </Layout>
   );
 };
 

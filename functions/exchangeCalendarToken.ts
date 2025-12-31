@@ -12,45 +12,48 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import axios from 'axios';
+import cors from 'cors';
+import express from 'express';
 
 if (!admin.apps.length) {
   admin.initializeApp();
 }
 
+const app = express();
+const corsHandler = cors({ origin: true });
+
 interface ExchangeTokenData {
   code: string;
   calendarType: 'google' | 'outlook';
   redirectUri: string;
+  uid: string;
 }
 
-interface RefreshTokenData {
-  calendarType: 'google' | 'outlook';
-}
+app.options('*', corsHandler);
 
-export const exchangeCalendarToken = functions.https.onCall(async (data: ExchangeTokenData, context: functions.https.CallableContext) => {
-  // Verify user is authenticated
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
-  }
-
-  const { code, calendarType, redirectUri } = data;
-
-  if (!code || !calendarType) {
-    throw new functions.https.HttpsError('invalid-argument', 'Missing code or calendarType');
-  }
-
+app.post('/exchange', corsHandler, async (req: express.Request, res: express.Response) => {
   try {
+    const { code, calendarType, redirectUri, uid } = req.body as ExchangeTokenData;
+
+    if (!code || !calendarType || !uid) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+
     let tokenData;
 
     if (calendarType === 'google') {
-      const clientId = functions.config().calendar.google_client_id;
-      const clientSecret = functions.config().calendar.google_client_secret;
+      const clientId = functions.config().calendar?.google_client_id;
+      const clientSecret = functions.config().calendar?.google_client_secret;
+
+      if (!clientId || !clientSecret) {
+        return res.status(500).json({ error: 'Google credentials not configured' });
+      }
 
       const response = await axios.post('https://oauth2.googleapis.com/token', {
         code,
         client_id: clientId,
         client_secret: clientSecret,
-        redirect_uri: redirectUri,
+        redirect_uri: redirectUri || 'http://localhost:3000/calendar-callback',
         grant_type: 'authorization_code',
       });
 
@@ -61,8 +64,12 @@ export const exchangeCalendarToken = functions.https.onCall(async (data: Exchang
         tokenType: response.data.token_type,
       };
     } else if (calendarType === 'outlook') {
-      const clientId = functions.config().calendar.outlook_client_id;
-      const clientSecret = functions.config().calendar.outlook_client_secret;
+      const clientId = functions.config().calendar?.outlook_client_id;
+      const clientSecret = functions.config().calendar?.outlook_client_secret;
+
+      if (!clientId || !clientSecret) {
+        return res.status(500).json({ error: 'Outlook credentials not configured' });
+      }
 
       const response = await axios.post(
         'https://login.microsoftonline.com/common/oauth2/v2.0/token',
@@ -70,7 +77,7 @@ export const exchangeCalendarToken = functions.https.onCall(async (data: Exchang
           code,
           client_id: clientId,
           client_secret: clientSecret,
-          redirect_uri: redirectUri,
+          redirect_uri: redirectUri || 'http://localhost:3000/calendar-callback',
           grant_type: 'authorization_code',
           scope: 'Calendars.ReadWrite offline_access',
         })
@@ -83,11 +90,11 @@ export const exchangeCalendarToken = functions.https.onCall(async (data: Exchang
         tokenType: response.data.token_type,
       };
     } else {
-      throw new functions.https.HttpsError('invalid-argument', 'Invalid calendar type');
+      return res.status(400).json({ error: 'Invalid calendar type' });
     }
 
     // Store token in Firestore
-    const therapistRef = admin.firestore().collection('therapists').doc(context.auth.uid);
+    const therapistRef = admin.firestore().collection('therapists').doc(uid);
     await therapistRef.update({
       [`${calendarType}CalendarToken`]: tokenData.accessToken,
       [`${calendarType}CalendarRefreshToken`]: tokenData.refreshToken,
@@ -99,45 +106,48 @@ export const exchangeCalendarToken = functions.https.onCall(async (data: Exchang
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
 
-    return {
+    return res.json({
       success: true,
       message: `${calendarType} calendar connected successfully`,
-    };
+    });
   } catch (error) {
     console.error('Token exchange error:', error);
-    throw new functions.https.HttpsError(
-      'internal',
-      `Failed to exchange calendar token: ${error instanceof Error ? error.message : 'Unknown error'}`
-    );
+    return res.status(500).json({
+      error: `Failed to exchange calendar token: ${error instanceof Error ? error.message : 'Unknown error'}`,
+    });
   }
 });
 
-export const refreshCalendarToken = functions.https.onCall(async (data: RefreshTokenData, context: functions.https.CallableContext) => {
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
-  }
-
-  const { calendarType } = data;
-
+app.post('/refresh', corsHandler, async (req: express.Request, res: express.Response) => {
   try {
-    const therapistRef = admin.firestore().collection('therapists').doc(context.auth.uid);
+    const { calendarType, uid } = req.body as { calendarType: string; uid: string };
+
+    if (!calendarType || !uid) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    const therapistRef = admin.firestore().collection('therapists').doc(uid);
     const therapist = await therapistRef.get();
 
     if (!therapist.exists) {
-      throw new functions.https.HttpsError('not-found', 'Therapist profile not found');
+      return res.status(404).json({ error: 'Therapist profile not found' });
     }
 
     const refreshToken = therapist.data()?.[`${calendarType}CalendarRefreshToken`];
 
     if (!refreshToken) {
-      throw new functions.https.HttpsError('not-found', 'No refresh token found');
+      return res.status(404).json({ error: 'No refresh token found' });
     }
 
     let newTokenData: { accessToken: string; expiresIn: number } | undefined;
 
     if (calendarType === 'google') {
-      const clientId = functions.config().calendar.google_client_id;
-      const clientSecret = functions.config().calendar.google_client_secret;
+      const clientId = functions.config().calendar?.google_client_id;
+      const clientSecret = functions.config().calendar?.google_client_secret;
+
+      if (!clientId || !clientSecret) {
+        return res.status(500).json({ error: 'Google credentials not configured' });
+      }
 
       const response = await axios.post('https://oauth2.googleapis.com/token', {
         refresh_token: refreshToken,
@@ -151,8 +161,12 @@ export const refreshCalendarToken = functions.https.onCall(async (data: RefreshT
         expiresIn: response.data.expires_in,
       };
     } else if (calendarType === 'outlook') {
-      const clientId = functions.config().calendar.outlook_client_id;
-      const clientSecret = functions.config().calendar.outlook_client_secret;
+      const clientId = functions.config().calendar?.outlook_client_id;
+      const clientSecret = functions.config().calendar?.outlook_client_secret;
+
+      if (!clientId || !clientSecret) {
+        return res.status(500).json({ error: 'Outlook credentials not configured' });
+      }
 
       const response = await axios.post(
         'https://login.microsoftonline.com/common/oauth2/v2.0/token',
@@ -171,7 +185,7 @@ export const refreshCalendarToken = functions.https.onCall(async (data: RefreshT
     }
 
     if (!newTokenData) {
-      throw new functions.https.HttpsError('internal', 'Failed to refresh token');
+      return res.status(500).json({ error: 'Failed to refresh token' });
     }
 
     // Update token
@@ -182,15 +196,16 @@ export const refreshCalendarToken = functions.https.onCall(async (data: RefreshT
       ),
     });
 
-    return {
+    return res.json({
       success: true,
       accessToken: newTokenData.accessToken,
-    };
+    });
   } catch (error) {
     console.error('Token refresh error:', error);
-    throw new functions.https.HttpsError(
-      'internal',
-      `Failed to refresh calendar token: ${error instanceof Error ? error.message : 'Unknown error'}`
-    );
+    return res.status(500).json({
+      error: `Failed to refresh calendar token: ${error instanceof Error ? error.message : 'Unknown error'}`,
+    });
   }
 });
+
+export const exchangeCalendarToken = functions.https.onRequest(app);

@@ -4,17 +4,19 @@ import * as admin from 'firebase-admin';
 // NOTE: This is an example Cloud Function. Deploy it to your Firebase project
 // using `firebase deploy --only functions` after adding it to your functions package.
 
-admin.initializeApp();
+if (!admin.apps.length) {
+  admin.initializeApp();
+}
 const db = admin.firestore();
 
 // Runs every hour and cancels past pending/confirmed appointments
 export const cancelPastAppointments = functions.pubsub.schedule('every 60 minutes').onRun(async (context) => {
-  const now = admin.firestore.Timestamp.now();
   const snapshot = await db.collection('appointments')
     .where('status', 'in', ['pending', 'confirmed'])
     .get();
 
   const batch = db.batch();
+  let count = 0;
   snapshot.forEach((docSnap) => {
     const data = docSnap.data();
     if (!data.date || !data.time) return;
@@ -24,10 +26,11 @@ export const cancelPastAppointments = functions.pubsub.schedule('every 60 minute
     if (isNaN(d.getTime())) return;
     if (d.getTime() < Date.now()) {
       batch.update(docSnap.ref, { status: 'cancelled', cancelledAt: admin.firestore.FieldValue.serverTimestamp() });
+      count++;
     }
   });
 
-  if (!batch._ops || batch._ops.length === 0) {
+  if (count === 0) {
     return { message: 'No appointments to cancel' };
   }
 

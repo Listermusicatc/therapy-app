@@ -8,5 +8,5 @@
  */
 
 // Export all cloud functions
-export { exchangeCalendarToken, refreshCalendarToken } from './exchangeCalendarToken';
-export { scheduledCancelPastAppointments } from './scheduledCancel';
+export { exchangeCalendarToken } from './exchangeCalendarToken';
+export { cancelPastAppointments } from './scheduledCancel';

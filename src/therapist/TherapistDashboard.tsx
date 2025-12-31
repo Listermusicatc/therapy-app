@@ -13,8 +13,6 @@ import {
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { useNavigate } from 'react-router-dom';
 import { auth, db, storage } from '../firebase';
-import { httpsCallable } from 'firebase/functions';
-import { functions } from '../firebase';
 import { useToast } from '../context/ToastContext';
 import { Calendar, dateFnsLocalizer } from 'react-big-calendar';
 import { format, parse, startOfWeek, getDay } from 'date-fns';
@@ -131,13 +129,27 @@ const TherapistDashboard = () => {
         const calendarType = state === 'google_calendar' ? 'google' : 'outlook';
         
         try {
-          const exchangeToken = httpsCallable(functions, 'exchangeCalendarToken');
-          const result = await exchangeToken({
-            code,
-            calendarType,
-            redirectUri: `${window.location.origin}/calendar-callback`
-          });
-          
+          const response = await fetch(
+            'https://us-central1-therapy-app-12920.cloudfunctions.net/exchangeCalendarToken/exchange',
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                code,
+                calendarType,
+                redirectUri: `${window.location.origin}/calendar-callback`,
+                uid: user?.uid,
+              }),
+            }
+          );
+
+          if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+          }
+
+          const result = await response.json();
           setCalendarConnected(true);
           setCalendarType(calendarType);
           toast.push({ message: `${calendarType === 'google' ? 'Google' : 'Outlook'} Calendar connected successfully!`, type: 'success' });

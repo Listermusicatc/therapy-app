@@ -13,6 +13,8 @@ import {
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { useNavigate } from 'react-router-dom';
 import { auth, db, storage } from '../firebase';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../firebase';
 import { useToast } from '../context/ToastContext';
 import { Calendar, dateFnsLocalizer } from 'react-big-calendar';
 import { format, parse, startOfWeek, getDay } from 'date-fns';
@@ -59,6 +61,9 @@ const TherapistDashboard = () => {
   const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
   const [availabilityEvents, setAvailabilityEvents] = useState<any[]>([]);
   const [availability, setAvailability] = useState<any>({});
+  const [calendarConnected, setCalendarConnected] = useState(false);
+  const [calendarType, setCalendarType] = useState<'google' | 'outlook' | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   const navigate = useNavigate();
   const user = auth.currentUser;
@@ -113,6 +118,41 @@ const TherapistDashboard = () => {
       return retryWithBackoff(fn, retries - 1, delay * 2);
     }
   };
+
+  useEffect(() => {
+    if (!user) return;
+
+    // Listen for calendar authorization messages from callback window
+    const handleCalendarMessage = async (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+
+      if (event.data.type === 'GOOGLE_CALENDAR_AUTH_CODE' || event.data.type === 'OUTLOOK_CALENDAR_AUTH_CODE') {
+        const { code, state } = event.data;
+        const calendarType = state === 'google_calendar' ? 'google' : 'outlook';
+        
+        try {
+          const exchangeToken = httpsCallable(functions, 'exchangeCalendarToken');
+          const result = await exchangeToken({
+            code,
+            calendarType,
+            redirectUri: `${window.location.origin}/calendar-callback`
+          });
+          
+          setCalendarConnected(true);
+          setCalendarType(calendarType);
+          toast.push({ message: `${calendarType === 'google' ? 'Google' : 'Outlook'} Calendar connected successfully!`, type: 'success' });
+        } catch (error) {
+          console.error('Token exchange error:', error);
+          toast.push({ message: `Failed to connect calendar: ${error instanceof Error ? error.message : 'Unknown error'}`, type: 'error' });
+        }
+      } else if (event.data.type === 'CALENDAR_ERROR') {
+        toast.push({ message: `Calendar connection failed: ${event.data.error}`, type: 'error' });
+      }
+    };
+
+    window.addEventListener('message', handleCalendarMessage);
+    return () => window.removeEventListener('message', handleCalendarMessage);
+  }, [user, toast]);
 
   useEffect(() => {
     if (!user) return;
@@ -212,6 +252,8 @@ const TherapistDashboard = () => {
         setCertifications((data?.certifications || []).join(', '));
         setLanguages((data?.languages || []).join(', '));
         setAvailability(data?.availability || {});
+        setCalendarConnected(data?.calendarConnected || false);
+        setCalendarType(data?.calendarType || null);
         
         // Create availability events
         const availability = data?.availability || {};
@@ -239,11 +281,12 @@ const TherapistDashboard = () => {
                   
                   availEvents.push({
                     id: `avail-${day}-${week}-${index}`,
-                    title: 'Available',
+                    title: '✓ Available',
                     start: startDateTime,
                     end: endDateTime,
                     resource: { type: 'availability' },
                     color: '#e8f5e8', // light green
+                    style: { border: '1px dashed #90ee90' }
                   });
                 }
               }
@@ -360,6 +403,183 @@ const TherapistDashboard = () => {
       setAppointments(prev);
       toast.push({ message: 'Failed to mark completed', type: 'error' });
     }
+  };
+
+  const connectGoogleCalendar = async () => {
+    // Generate PKCE challenge
+    const generateCodeChallenge = async (codeVerifier: string) => {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(codeVerifier);
+      const hash = await crypto.subtle.digest('SHA-256', data);
+      return btoa(String.fromCharCode(...Array.from(new Uint8Array(hash))))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=/g, '');
+    };
+
+    const generateCodeVerifier = () => {
+      const array = new Uint8Array(32);
+      crypto.getRandomValues(array);
+      return btoa(String.fromCharCode(...Array.from(array)))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=/g, '');
+    };
+
+    try {
+      const clientId = process.env.REACT_APP_GOOGLE_CLIENT_ID;
+      if (!clientId) {
+        toast.push({ message: 'Google Calendar not configured. Please check environment variables.', type: 'error' });
+        return;
+      }
+
+      const redirectUri = `${window.location.origin}/calendar-callback`;
+      const codeVerifier = generateCodeVerifier();
+      const codeChallenge = await generateCodeChallenge(codeVerifier);
+      
+      // Store verifier in session storage for exchange later
+      sessionStorage.setItem('google_code_verifier', codeVerifier);
+      
+      const scopes = [
+        'https://www.googleapis.com/auth/calendar.events',
+        'https://www.googleapis.com/auth/calendar'
+      ];
+      
+      const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      authUrl.searchParams.append('client_id', clientId);
+      authUrl.searchParams.append('redirect_uri', redirectUri);
+      authUrl.searchParams.append('response_type', 'code');
+      authUrl.searchParams.append('scope', scopes.join(' '));
+      authUrl.searchParams.append('access_type', 'offline');
+      authUrl.searchParams.append('prompt', 'consent');
+      authUrl.searchParams.append('code_challenge', codeChallenge);
+      authUrl.searchParams.append('code_challenge_method', 'S256');
+      authUrl.searchParams.append('state', 'google_calendar');
+      
+      window.open(authUrl.toString(), 'Google Calendar Authorization', 'width=600,height=600');
+    } catch (error) {
+      console.error('Google Calendar connection error:', error);
+      toast.push({ message: 'Failed to initiate Google Calendar connection', type: 'error' });
+    }
+  };
+
+  const connectOutlookCalendar = async () => {
+    try {
+      const clientId = process.env.REACT_APP_OUTLOOK_CLIENT_ID;
+      if (!clientId) {
+        toast.push({ message: 'Outlook Calendar not configured. Please check environment variables.', type: 'error' });
+        return;
+      }
+
+      const redirectUri = `${window.location.origin}/calendar-callback`;
+      const scopes = [
+        'Calendars.ReadWrite',
+        'offline_access'
+      ];
+      
+      const authUrl = new URL('https://login.microsoftonline.com/common/oauth2/v2.0/authorize');
+      authUrl.searchParams.append('client_id', clientId);
+      authUrl.searchParams.append('response_type', 'code');
+      authUrl.searchParams.append('redirect_uri', redirectUri);
+      authUrl.searchParams.append('scope', scopes.join(' '));
+      authUrl.searchParams.append('response_mode', 'query');
+      authUrl.searchParams.append('state', 'outlook_calendar');
+      
+      window.open(authUrl.toString(), 'Outlook Calendar Authorization', 'width=600,height=600');
+    } catch (error) {
+      console.error('Outlook Calendar connection error:', error);
+      toast.push({ message: 'Failed to initiate Outlook Calendar connection', type: 'error' });
+    }
+  };
+
+  const disconnectCalendar = async () => {
+    if (!user) return;
+    await updateDoc(doc(db, 'therapists', user.uid), {
+      googleCalendarToken: null,
+      outlookCalendarToken: null,
+      calendarConnected: false,
+      calendarType: null
+    });
+    setCalendarConnected(false);
+    setCalendarType(null);
+    toast.push({ message: 'Calendar disconnected', type: 'success' });
+  };
+
+  const syncToCalendar = async () => {
+    if (!calendarConnected || !user) {
+      toast.push({ message: 'Please connect a calendar first', type: 'error' });
+      return;
+    }
+
+    setSyncing(true);
+    const upcomingAppts = appointments.filter(a => 
+      (a.status === 'confirmed' || a.status === 'pending') &&
+      new Date(`${a.date}T${a.time}`) > new Date()
+    );
+
+    try {
+      // Get the calendar token
+      const profileRef = doc(db, 'therapists', user.uid);
+      const snap = await getDoc(profileRef);
+      const token = snap.data()?.[calendarType === 'google' ? 'googleCalendarToken' : 'outlookCalendarToken'];
+
+      if (!token) {
+        toast.push({ message: 'Calendar token expired. Please reconnect.', type: 'error' });
+        setSyncing(false);
+        return;
+      }
+
+      let syncedCount = 0;
+      for (const appt of upcomingAppts) {
+        const client = clients.find(c => c.id === appt.userId);
+        const clientName = client?.name || client?.email || 'Client';
+        const startDateTime = new Date(`${appt.date}T${appt.time}`);
+        const endDateTime = new Date(startDateTime.getTime() + 60 * 60 * 1000);
+
+        if (calendarType === 'google') {
+          // Google Calendar API
+          const event = {
+            summary: `Therapy Session with ${clientName}`,
+            description: `Status: ${appt.status}`,
+            start: { dateTime: startDateTime.toISOString() },
+            end: { dateTime: endDateTime.toISOString() },
+          };
+
+          await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(event),
+          });
+        } else if (calendarType === 'outlook') {
+          // Microsoft Graph API
+          const event = {
+            subject: `Therapy Session with ${clientName}`,
+            body: { contentType: 'Text', content: `Status: ${appt.status}` },
+            start: { dateTime: startDateTime.toISOString(), timeZone: 'UTC' },
+            end: { dateTime: endDateTime.toISOString(), timeZone: 'UTC' },
+          };
+
+          await fetch('https://graph.microsoft.com/v1.0/me/events', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(event),
+          });
+        }
+        syncedCount++;
+      }
+
+      toast.push({ message: `${syncedCount} appointments synced to ${calendarType === 'google' ? 'Google' : 'Outlook'} Calendar`, type: 'success' });
+    } catch (error) {
+      console.error('Calendar sync error:', error);
+      toast.push({ message: 'Failed to sync to calendar. Token may be expired.', type: 'error' });
+    }
+    setSyncing(false);
   };
 
   const exportToICal = () => {
@@ -509,6 +729,14 @@ END:VEVENT
           <div className={styles.card}><h3>Pending</h3><p>{pending.length}</p></div>
           <div className={styles.card}><h3>Completed</h3><p>{completed.length}</p></div>
           <div className={styles.card}><h3>Cancelled</h3><p>{cancelled.length}</p></div>
+          <div className={styles.card}>
+            <h3>Availability</h3>
+            <p>{Object.keys(availability).length} days set</p>
+            <small style={{fontSize: '0.8rem', color: '#666'}}>
+              {Object.keys(availability).length === 0 ? 'No availability' : 
+               Object.keys(availability).join(', ').substring(0, 30) + '...'}
+            </small>
+          </div>
         </div>
 
         <div className={styles.mainContent}>
@@ -516,12 +744,69 @@ END:VEVENT
             <div className={styles.calendarSection}>
           <div className={styles.calendarHeader}>
             <h2>Appointment Calendar</h2>
-            <button 
-              className={styles.exportBtn}
-              onClick={exportToICal}
-            >
-              📅 Export to Calendar
-            </button>
+            <div className={styles.calendarActions}>
+              {!calendarConnected ? (
+                <>
+                  <button 
+                    className={styles.connectBtn}
+                    onClick={connectGoogleCalendar}
+                  >
+                    🔗 Connect Google Calendar
+                  </button>
+                  <button 
+                    className={styles.connectBtn}
+                    onClick={connectOutlookCalendar}
+                  >
+                    🔗 Connect Outlook Calendar
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className={styles.connectedBadge}>
+                    ✓ {calendarType === 'google' ? 'Google' : 'Outlook'} Connected
+                  </span>
+                  <button 
+                    className={styles.syncBtn}
+                    onClick={syncToCalendar}
+                    disabled={syncing}
+                  >
+                    {syncing ? '🔄 Syncing...' : '🔄 Sync to Calendar'}
+                  </button>
+                  <button 
+                    className={styles.disconnectBtn}
+                    onClick={disconnectCalendar}
+                  >
+                    ✕ Disconnect
+                  </button>
+                </>
+              )}
+              <button 
+                className={styles.exportBtn}
+                onClick={exportToICal}
+              >
+                📅 Export .ics
+              </button>
+            </div>
+          </div>
+          <div className={styles.calendarLegend}>
+            <span className={styles.legendItem}>
+              <span className={styles.legendColor} style={{backgroundColor: '#e8f5e8'}}></span> Available
+            </span>
+            <span className={styles.legendItem}>
+              <span className={styles.legendColor} style={{backgroundColor: '#ffa500'}}></span> Pending
+            </span>
+            <span className={styles.legendItem}>
+              <span className={styles.legendColor} style={{backgroundColor: '#32cd32'}}></span> Confirmed
+            </span>
+            <span className={styles.legendItem}>
+              <span className={styles.legendColor} style={{backgroundColor: '#1e90ff'}}></span> Started
+            </span>
+            <span className={styles.legendItem}>
+              <span className={styles.legendColor} style={{backgroundColor: '#228b22'}}></span> Completed
+            </span>
+            <span className={styles.legendItem}>
+              <span className={styles.legendColor} style={{backgroundColor: '#dc143c'}}></span> Cancelled
+            </span>
           </div>
           <Calendar
             localizer={localizer}

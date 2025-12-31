@@ -20,6 +20,30 @@
     color: #6c757d;
     font-size: 1.1rem;
   }
+
+  .timezone {
+    margin-top: 0.75rem;
+    padding: 0.5rem 1rem;
+    background: #e3f2fd;
+    border-radius: 6px;
+    display: inline-block;
+    color: #1976d2;
+    font-size: 0.9rem;
+  }
+
+  .hint {
+    margin-top: 1rem;
+    padding: 0.75rem 1.25rem;
+    background: #fff8e1;
+    border-left: 4px solid #ffc107;
+    border-radius: 4px;
+    color: #856404;
+    font-size: 0.95rem;
+    text-align: left;
+    max-width: 600px;
+    margin-left: auto;
+    margin-right: auto;
+  }
 }
 
 .loading {
@@ -199,6 +223,14 @@
         border-color: #4b6cb7;
         box-shadow: 0 0 0 2px rgba(75, 108, 183, 0.2);
       }
+    }
+
+    small {
+      display: block;
+      margin-top: 0.25rem;
+      font-size: 0.85rem;
+      color: #6c757d;
+      font-weight: normal;
     }
   }
 }

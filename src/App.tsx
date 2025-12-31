@@ -7,6 +7,7 @@ import Therapists from './pages/Therapists';
 import Journal from './pages/Journal';
 import Appointments from './pages/Appointments';
 import Booking from './pages/Booking';
+import CalendarCallback from './pages/CalendarCallback';
 import AuthWrapper from './components/AuthWrapper';
 import RoleGuard from './components/RoleGuard';
 import { ToastProvider, useToast } from './context/ToastContext';
@@ -105,6 +106,7 @@ function App() {
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/video-session" element={<VideoSession />} />
+              <Route path="/calendar-callback" element={<CalendarCallback />} />
 
               {/* Public booking (requires auth) */}
               <Route path="/booking/:therapistId" element={<AuthWrapper><Booking /></AuthWrapper>} />

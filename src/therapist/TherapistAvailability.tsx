@@ -17,6 +17,8 @@ const TherapistAvailability = () => {
   const [sessionType, setSessionType] = useState('Video Call');
   const [sessionDuration, setSessionDuration] = useState(60);
   const [maxSessions, setMaxSessions] = useState(5);
+  const [bufferTime, setBufferTime] = useState(15);
+  const [timezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -61,6 +63,7 @@ const TherapistAvailability = () => {
         setSessionType(data.sessionType || 'Video Call');
         setSessionDuration(data.sessionDuration || 60);
         setMaxSessions(data.maxSessionsPerDay || 5);
+        setBufferTime(data.bufferTime || 15);
       }
       setLoading(false);
     };
@@ -164,6 +167,7 @@ const TherapistAvailability = () => {
       sessionType,
       sessionDuration,
       maxSessionsPerDay: maxSessions,
+      bufferTime,
     });
 
     setSaving(false);
@@ -179,6 +183,12 @@ const TherapistAvailability = () => {
         <div className={styles.header}>
           <h2>🕒 Set Your Availability</h2>
           <p>Click on time slots to toggle your availability. Clients can only book during your available times.</p>
+          <div className={styles.timezone}>
+            <strong>Timezone:</strong> {timezone}
+          </div>
+          <div className={styles.hint}>
+            💡 <strong>Tip:</strong> Click and hold to select multiple slots quickly
+          </div>
         </div>
 
         <div className={styles.presets}>
@@ -259,6 +269,17 @@ const TherapistAvailability = () => {
                 value={maxSessions}
                 onChange={(e) => setMaxSessions(parseInt(e.target.value))}
               />
+            </label>
+
+            <label>
+              Buffer Time (minutes):
+              <select value={bufferTime} onChange={(e) => setBufferTime(parseInt(e.target.value))}>
+                <option value={0}>No buffer</option>
+                <option value={10}>10 minutes</option>
+                <option value={15}>15 minutes</option>
+                <option value={30}>30 minutes</option>
+              </select>
+              <small>Time between appointments for breaks</small>
             </label>
           </div>
         </div>

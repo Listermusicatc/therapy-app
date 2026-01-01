@@ -27,16 +27,17 @@ interface ExchangeTokenData {
   calendarType: 'google' | 'outlook';
   redirectUri: string;
   uid: string;
+  codeVerifier?: string;
 }
 
 app.options('*', corsHandler);
 
 app.post('/exchange', corsHandler, async (req: express.Request, res: express.Response) => {
   try {
-    const { code, calendarType, redirectUri, uid } = req.body as ExchangeTokenData;
+    const { code, calendarType, redirectUri, uid, codeVerifier } = req.body as ExchangeTokenData;
 
     if (!code || !calendarType || !uid) {
-      return res.status(400).json({ error: 'Missing required fields' });
+      return res.status(400).json({ error: 'Missing required fields (code, calendarType, uid)' });
     }
 
     let tokenData;
@@ -49,13 +50,24 @@ app.post('/exchange', corsHandler, async (req: express.Request, res: express.Res
         return res.status(500).json({ error: 'Google credentials not configured' });
       }
 
-      const response = await axios.post('https://oauth2.googleapis.com/token', {
-        code,
-        client_id: clientId,
-        client_secret: clientSecret,
-        redirect_uri: redirectUri || 'http://localhost:3000/calendar-callback',
-        grant_type: 'authorization_code',
-      });
+      if (!codeVerifier) {
+        return res.status(400).json({ error: 'Missing code verifier for PKCE exchange' });
+      }
+
+      const response = await axios.post(
+        'https://oauth2.googleapis.com/token',
+        new URLSearchParams({
+          code,
+          code_verifier: codeVerifier,
+          client_id: clientId,
+          client_secret: clientSecret,
+          redirect_uri: redirectUri || 'http://localhost:3000/calendar-callback',
+          grant_type: 'authorization_code',
+        }),
+        {
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        }
+      );
 
       tokenData = {
         accessToken: response.data.access_token,
@@ -110,10 +122,17 @@ app.post('/exchange', corsHandler, async (req: express.Request, res: express.Res
       success: true,
       message: `${calendarType} calendar connected successfully`,
     });
-  } catch (error) {
-    console.error('Token exchange error:', error);
-    return res.status(500).json({
-      error: `Failed to exchange calendar token: ${error instanceof Error ? error.message : 'Unknown error'}`,
+  } catch (error: unknown) {
+    const status = axios.isAxiosError(error) && error.response?.status ? error.response.status : 500;
+    const reason = axios.isAxiosError(error)
+      ? error.response?.data || error.message
+      : error instanceof Error
+        ? error.message
+        : 'Unknown error';
+    console.error('Token exchange error details:', reason);
+    return res.status(status).json({
+      error: 'Failed to exchange calendar token',
+      details: reason,
     });
   }
 });

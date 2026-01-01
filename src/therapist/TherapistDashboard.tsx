@@ -129,6 +129,7 @@ const TherapistDashboard = () => {
         const calendarType = state === 'google_calendar' ? 'google' : 'outlook';
         
         try {
+          const codeVerifier = sessionStorage.getItem('google_code_verifier') || undefined;
           const response = await fetch(
             'https://us-central1-therapy-app-12920.cloudfunctions.net/exchangeCalendarToken/exchange',
             {
@@ -141,15 +142,21 @@ const TherapistDashboard = () => {
                 calendarType,
                 redirectUri: `${window.location.origin}/calendar-callback`,
                 uid: user?.uid,
+                codeVerifier,
               }),
             }
           );
 
+          const result = await response.json();
           if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+            const details = (result && (result.details || result.error)) || `HTTP ${response.status}`;
+            throw new Error(typeof details === 'string' ? details : JSON.stringify(details));
           }
 
-          const result = await response.json();
+          // clear verifier after successful exchange
+          if (calendarType === 'google') {
+            sessionStorage.removeItem('google_code_verifier');
+          }
           setCalendarConnected(true);
           setCalendarType(calendarType);
           toast.push({ message: `${calendarType === 'google' ? 'Google' : 'Outlook'} Calendar connected successfully!`, type: 'success' });

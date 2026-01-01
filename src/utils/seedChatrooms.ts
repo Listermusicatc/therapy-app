@@ -7,27 +7,92 @@ export const seedChatrooms = async () => {
       id: 'general',
       name: 'General Support',
       description: 'A space for all general discussions and emotional check-ins.',
+      icon: '💬',
+      topic: 'support',
+      color: '#667eea',
+      memberCount: 0
     },
     {
       id: 'anxiety',
       name: 'Anxiety Support',
       description: 'Talk about anxiety, triggers, and calming strategies.',
+      icon: '🌊',
+      topic: 'support',
+      color: '#84fab0',
+      memberCount: 0
     },
     {
       id: 'depression',
       name: 'Depression Support',
       description: 'A safe place to talk through hard days and dark thoughts.',
+      icon: '🌙',
+      topic: 'support',
+      color: '#a8c0ff',
+      memberCount: 0
     },
     {
       id: 'lgbtq',
       name: 'LGBTQ+ Safe Space',
       description: 'Connect with others and share without judgment.',
+      icon: '🏳️‍🌈',
+      topic: 'community',
+      color: '#f093fb',
+      memberCount: 0
     },
     {
       id: 'students',
       name: 'Students Chat',
       description: 'Uni, exams, roommates — vent and vibe with other students.',
+      icon: '📚',
+      topic: 'academic',
+      color: '#4facfe',
+      memberCount: 0
     },
+    {
+      id: 'meditation',
+      name: 'Meditation & Mindfulness',
+      description: 'Share techniques, experiences, and find your inner peace.',
+      icon: '🧘',
+      topic: 'wellness',
+      color: '#43e97b',
+      memberCount: 0
+    },
+    {
+      id: 'relationships',
+      name: 'Relationships & Dating',
+      description: 'Navigate love, friendships, and family dynamics together.',
+      icon: '💝',
+      topic: 'support',
+      color: '#fa709a',
+      memberCount: 0
+    },
+    {
+      id: 'creativity',
+      name: 'Creative Expression',
+      description: 'Share art, writing, music, and creative outlets for healing.',
+      icon: '🎨',
+      topic: 'wellness',
+      color: '#ffd89b',
+      memberCount: 0
+    },
+    {
+      id: 'grief',
+      name: 'Grief & Loss',
+      description: 'A compassionate space for those processing loss and grief.',
+      icon: '🕊️',
+      topic: 'support',
+      color: '#c471f5',
+      memberCount: 0
+    },
+    {
+      id: 'workplace',
+      name: 'Workplace Wellness',
+      description: 'Discuss work stress, burnout, and professional boundaries.',
+      icon: '💼',
+      topic: 'community',
+      color: '#667eea',
+      memberCount: 0
+    }
   ];
 
   for (const room of chatrooms) {
@@ -35,6 +100,10 @@ export const seedChatrooms = async () => {
     await setDoc(ref, {
       name: room.name,
       description: room.description,
+      icon: room.icon,
+      topic: room.topic,
+      color: room.color,
+      memberCount: room.memberCount
     });
   }
 

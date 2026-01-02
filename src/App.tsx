@@ -90,6 +90,7 @@ const VideoSession = lazy(() => import('./pages/VideoSession'));
 const TherapistDashboard = lazy(() => import('./therapist/TherapistDashboard'));
 const ProfileSetup = lazy(() => import('./therapist/TherapistProfileSetup'));
 const TherapistAvailability = lazy(() => import('./therapist/TherapistAvailability'));
+const TherapistBooking = lazy(() => import('./pages/TherapistBooking'));
 
 function App() {
   useEffect(() => {
@@ -110,6 +111,7 @@ function App() {
 
               {/* Public booking (requires auth) */}
               <Route path="/booking/:therapistId" element={<AuthWrapper><Booking /></AuthWrapper>} />
+              <Route path="/therapist/:therapistId" element={<AuthWrapper><TherapistBooking /></AuthWrapper>} />
 
               {/* Client route tree (allows unauthenticated 'user' as well) */}
               <Route path="/dashboard" element={<RoleGuard allowedRole={Role.Client} />}>

@@ -1,32 +1,149 @@
 .therapistsPage {
-  padding: 2rem;
-  background: #f9fafb;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  padding: 2rem 1rem;
+
+  @media (max-width: 768px) {
+    padding: 1rem 0.5rem;
+  }
+}
+
+.header {
+  text-align: center;
+  margin-bottom: 2rem;
+  color: white;
 
   h1 {
+    font-size: 2.5rem;
     margin-bottom: 0.5rem;
+    background: linear-gradient(135deg, #ffffff 0%, #f0f3ff 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
   }
 
   p {
-    color: #555;
+    font-size: 1.1rem;
+    opacity: 0.9;
+  }
+}
+
+.filters {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 2rem;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  padding: 1.5rem;
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+
+  @media (max-width: 768px) {
+    flex-direction: column;
+  }
+}
+
+.searchInput {
+  flex: 1;
+  padding: 0.8rem 1.2rem;
+  border: 2px solid #e1e8ed;
+  border-radius: 50px;
+  font-size: 1rem;
+  transition: all 0.3s;
+
+  &:focus {
+    outline: none;
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+  }
+}
+
+.availabilityFilter {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 200px;
+
+  label {
+    font-weight: 600;
+    color: #333;
+    white-space: nowrap;
+  }
+}
+
+.filterSelect {
+  padding: 0.8rem 1.2rem;
+  border: 2px solid #e1e8ed;
+  border-radius: 12px;
+  font-size: 1rem;
+  background: white;
+  cursor: pointer;
+  transition: all 0.3s;
+
+  &:focus {
+    outline: none;
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+  }
+}
+
+.loading {
+  text-align: center;
+  padding: 4rem 2rem;
+  color: white;
+
+  .spinner {
+    width: 40px;
+    height: 40px;
+    border: 4px solid rgba(255, 255, 255, 0.3);
+    border-top: 4px solid white;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin: 0 auto 1rem;
+  }
+
+  p {
+    font-size: 1.1rem;
+    opacity: 0.9;
+  }
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.emptyState {
+  text-align: center;
+  padding: 4rem 2rem;
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+
+  .emptyIcon {
+    font-size: 4rem;
     margin-bottom: 1rem;
   }
 
-  .searchInput {
-    width: 100%;
-    max-width: 400px;
-    padding: 0.6rem;
-    border: 1px solid #ccc;
-    border-radius: 6px;
-    margin-bottom: 1.5rem;
+  h3 {
+    margin: 0 0 1rem 0;
+    color: #333;
+    font-size: 1.5rem;
   }
 
-  .status {
-    color: #888;
+  p {
+    color: #666;
+    margin: 0;
+    font-size: 1.1rem;
   }
+}
 
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 1.5rem;
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1.5rem;
+
+  @media (max-width: 768px) {
+    grid-template-columns: 1fr;
+    gap: 1rem;
   }
 }

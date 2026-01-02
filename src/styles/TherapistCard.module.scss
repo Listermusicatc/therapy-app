@@ -1,14 +1,17 @@
 .card {
   background: white;
-  padding: 1rem;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  padding: 1.5rem;
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
   text-align: center;
   cursor: pointer;
-  transition: transform 0.2s;
+  transition: all 0.3s ease;
+  position: relative;
+  overflow: hidden;
 
   &:hover {
-    transform: translateY(-4px);
+    transform: translateY(-8px);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
   }
 
   .avatar {
@@ -17,10 +20,13 @@
     border-radius: 50%;
     object-fit: cover;
     margin-bottom: 0.5rem;
+    border: 3px solid #f0f3ff;
   }
 
   h3 {
     margin: 0.5rem 0;
+    font-size: 1.2rem;
+    color: #333;
   }
 
   .specialization {
@@ -57,16 +63,87 @@
     }
   }
 
+  .availabilityBadge {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    padding: 0.5rem 0.8rem;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
+
+  .statusIcon {
+    font-size: 1rem;
+
+    &.available {
+      color: #10b981;
+    }
+
+    &.limited {
+      color: #f59e0b;
+    }
+
+    &.busy {
+      color: #ef4444;
+    }
+
+    &.unavailable {
+      color: #6b7280;
+    }
+  }
+
+  .quickInfo {
+    background: #f8fafc;
+    padding: 1rem;
+    border-radius: 12px;
+    margin-bottom: 1rem;
+    border: 1px solid #e2e8f0;
+
+    .nextAvailable {
+      font-size: 0.9rem;
+      color: #374151;
+      margin-bottom: 0.5rem;
+      font-weight: 500;
+    }
+
+    .nextTime {
+      font-size: 0.8rem;
+      color: #6b7280;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+
+      &::before {
+        content: "🕐";
+      }
+    }
+  }
+
   .bookBtn {
-    background: #4b6cb7;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     color: white;
     border: none;
-    padding: 0.5rem 1rem;
-    border-radius: 6px;
+    padding: 0.8rem 1.5rem;
+    border-radius: 50px;
     cursor: pointer;
+    font-weight: 600;
+    transition: all 0.3s ease;
+    width: 100%;
 
     &:hover {
-      background: #3f51b5;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(102, 126, 234, 0.3);
+    }
+
+    &:active {
+      transform: translateY(0);
     }
   }
 }

@@ -102,6 +102,7 @@ const TherapistBooking = () => {
   const [therapist, setTherapist] = useState<Therapist | null>(null);
   const [ratings, setRatings] = useState<Review[]>([]);
   const [nextAvailableSlots, setNextAvailableSlots] = useState<DaySlots[]>([]);
+  const [slotsLoading, setSlotsLoading] = useState(true);
 
   // Selected slot (this replaces the date/time picker)
   const [selectedDate, setSelectedDate] = useState<string>(''); // YYYY-MM-DD
@@ -170,10 +171,13 @@ const TherapistBooking = () => {
     const fetchNextAvailableSlots = async () => {
       if (!therapist?.id) return;
 
+      setSlotsLoading(true);
+
       const a = therapist.availability as AvailabilityMap | undefined;
 
       if (!a || Object.keys(a).length === 0) {
         setNextAvailableSlots([]);
+        setSlotsLoading(false);
         return;
       }
 
@@ -184,72 +188,80 @@ const TherapistBooking = () => {
 
       if (!hasAnyConfigured) {
         setNextAvailableSlots([]);
+        setSlotsLoading(false);
         return;
       }
 
-      const today = new Date();
-      const startDate = toISODate(today);
-      const end = new Date(today);
-      end.setDate(end.getDate() + 6);
-      const endDate = toISODate(end);
+      try {
+        const today = new Date();
+        const startDate = toISODate(today);
+        const end = new Date(today);
+        end.setDate(end.getDate() + 6);
+        const endDate = toISODate(end);
 
-      const apptQ = query(
-        collection(db, 'appointments'),
-        where('therapistId', '==', therapist.id),
-        where('date', '>=', startDate),
-        where('date', '<=', endDate),
-        where('status', 'in', ['confirmed', 'pending'])
-      );
+        const apptQ = query(
+          collection(db, 'appointments'),
+          where('therapistId', '==', therapist.id),
+          where('date', '>=', startDate),
+          where('date', '<=', endDate),
+          where('status', 'in', ['confirmed', 'pending'])
+        );
 
-      const apptSnap = await getDocs(apptQ);
+        const apptSnap = await getDocs(apptQ);
 
-      // bookedByDate: date -> Set(time)
-      const bookedByDate = new Map<string, Set<string>>();
-      apptSnap.docs.forEach((d) => {
-        const appt = d.data() as any;
-        if (!appt.date || !appt.time) return;
-        if (!bookedByDate.has(appt.date)) bookedByDate.set(appt.date, new Set());
-        bookedByDate.get(appt.date)!.add(appt.time);
-      });
+        // bookedByDate: date -> Set(time)
+        const bookedByDate = new Map<string, Set<string>>();
+        apptSnap.docs.forEach((d) => {
+          const appt = d.data() as any;
+          if (!appt.date || !appt.time) return;
+          if (!bookedByDate.has(appt.date)) bookedByDate.set(appt.date, new Set());
+          bookedByDate.get(appt.date)!.add(appt.time);
+        });
 
-      const results: DaySlots[] = [];
+        const results: DaySlots[] = [];
 
-      for (let i = 0; i < 7; i++) {
-        const checkDate = new Date(today);
-        checkDate.setDate(today.getDate() + i);
+        for (let i = 0; i < 7; i++) {
+          const checkDate = new Date(today);
+          checkDate.setDate(today.getDate() + i);
 
-        const dateStr = toISODate(checkDate);
-        const dayName = DAY_NAMES[checkDate.getDay()];
+          const dateStr = toISODate(checkDate);
+          const dayName = DAY_NAMES[checkDate.getDay()];
 
-        const daySlotsRaw = a[dayName];
-        if (!daySlotsRaw || !Array.isArray(daySlotsRaw) || daySlotsRaw.length === 0) continue;
+          const daySlotsRaw = a[dayName];
+          if (!daySlotsRaw || !Array.isArray(daySlotsRaw) || daySlotsRaw.length === 0) continue;
 
-        const allTimes = normalizeDaySlotsToTimes(daySlotsRaw as any);
-        const booked = bookedByDate.get(dateStr) || new Set<string>();
-        const free = allTimes.filter((t) => !booked.has(t));
+          const allTimes = normalizeDaySlotsToTimes(daySlotsRaw as any);
+          const booked = bookedByDate.get(dateStr) || new Set<string>();
+          const free = allTimes.filter((t) => !booked.has(t));
 
-        if (free.length > 0) {
-          results.push({
-            date: checkDate,
-            dayName: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : dayName,
-            slots: free.slice(0, 14),
-          });
+          if (free.length > 0) {
+            results.push({
+              date: checkDate,
+              dayName: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : dayName,
+              slots: free.slice(0, 14),
+            });
+          }
+
+          // show up to next 3 days with availability
+          if (results.length >= 3) break;
         }
 
-        // show up to next 3 days with availability
-        if (results.length >= 3) break;
-      }
+        setNextAvailableSlots(results);
 
-      setNextAvailableSlots(results);
-
-      // If user hasn't picked anything yet, auto-preselect first available
-      if (!selectedDate && !selectedTime && results.length > 0 && results[0].slots.length > 0) {
-        setSelectedDate(toISODate(results[0].date));
-        setSelectedTime(results[0].slots[0]);
+        // If user hasn't picked anything yet, auto-preselect first available
+        if (!selectedDate && !selectedTime && results.length > 0 && results[0].slots.length > 0) {
+          setSelectedDate(toISODate(results[0].date));
+          setSelectedTime(results[0].slots[0]);
+        }
+      } catch (error) {
+        console.error('Error fetching available slots:', error);
+        setNextAvailableSlots([]);
+      } finally {
+        setSlotsLoading(false);
       }
     };
 
-    fetchNextAvailableSlots().catch(console.error);
+    fetchNextAvailableSlots();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [therapist?.id, therapist?.availability]);
 
@@ -365,7 +377,13 @@ const TherapistBooking = () => {
             <div className={styles.availabilitySection}>
               <h3>⚡ Available Slots</h3>
 
-              {nextAvailableSlots.length > 0 ? (
+              {slotsLoading ? (
+                <div className={styles.slotsLoading}>
+                  <div className={styles.skeleton}></div>
+                  <div className={styles.skeleton}></div>
+                  <p>Loading available times...</p>
+                </div>
+              ) : nextAvailableSlots.length > 0 ? (
                 <div className={styles.availabilityGrid}>
                   {nextAvailableSlots.map((day, index) => (
                     <div key={index} className={styles.daySlots}>
@@ -380,6 +398,7 @@ const TherapistBooking = () => {
                               type="button"
                               className={`${styles.timeSlot} ${isSelected ? styles.selectedSlot : ''}`}
                               onClick={() => handlePickSlot(day.date, slot)}
+                              title={`Click to book ${day.dayName} at ${slot}`}
                             >
                               {slot}
                             </button>

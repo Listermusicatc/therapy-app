@@ -117,7 +117,9 @@ const Booking = () => {
 
   return (
     <div className={styles.bookingPage}>
-        <h1>Book a Session with {therapistName}</h1>
+      <div className={styles.formContainer}>
+        <h1>Book a Session</h1>
+        <p className={styles.subtitle}>with {therapistName}</p>
         <form onSubmit={handleBooking} className={styles.bookingForm}>
           <label>
             Select Date:
@@ -156,6 +158,7 @@ const Booking = () => {
           </button>
         </form>
       </div>
+    </div>
   );
 };
 

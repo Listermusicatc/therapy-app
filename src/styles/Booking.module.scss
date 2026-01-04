@@ -1,16 +1,65 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+
+/* ---------- Tokens ---------- */
+:root {
+  --bg: #f6f7fb;
+  --bg2: #eef2ff;
+
+  --card: rgba(255, 255, 255, 0.88);
+  --cardSolid: #ffffff;
+
+  --text: #111827;
+  --muted: #6b7280;
+
+  --border: rgba(15, 23, 42, 0.10);
+  --shadow: 0 14px 36px rgba(15, 23, 42, 0.08);
+
+  --primary: #4b6cb7;
+  --primary2: #182848;
+  --primarySoft: rgba(75, 108, 183, 0.14);
+
+  --danger: #ff5c7a;
+  --dangerSoft: rgba(255, 92, 122, 0.10);
+
+  --radius: 16px;
+  --radiusSm: 12px;
+}
+
 .bookingPage {
-  padding: 2rem;
+  min-height: 100vh;
+  padding: 2.25rem;
+  font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  color: var(--text);
+  
+  background: radial-gradient(1100px 600px at 20% 0%, var(--bg2), transparent 60%),
+              radial-gradient(900px 500px at 80% 10%, rgba(75, 108, 183, 0.16), transparent 55%),
+              linear-gradient(180deg, var(--bg), #f9fafb);
+}
+
+.formContainer {
   max-width: 500px;
   margin: 0 auto;
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
-  margin-top: 3rem;
+  background: var(--cardSolid);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  padding: 2rem 2rem;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
 }
 
 h1 {
   text-align: center;
-  color: #4b6cb7;
+  color: var(--text);
+  margin: 0 0 0.5rem 0;
+  font-size: 1.8rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.subtitle {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.98rem;
   margin-bottom: 2rem;
 }
 
@@ -22,35 +71,77 @@ h1 {
   label {
     display: flex;
     flex-direction: column;
-    font-size: 1rem;
-    color: #444;
+    font-size: 0.98rem;
+    color: var(--text);
+    font-weight: 600;
+    margin-bottom: 0.5rem;
 
-    input {
+    input,
+    select {
       margin-top: 0.5rem;
-      padding: 0.75rem;
-      font-size: 1rem;
-      border: 1px solid #ccc;
-      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      font-size: 0.98rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radiusSm);
+      background: rgba(75, 108, 183, 0.04);
+      color: var(--text);
+      font-family: inherit;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+
+      &::placeholder {
+        color: var(--muted);
+      }
+
+      &:focus {
+        outline: none;
+        border-color: rgba(75, 108, 183, 0.55);
+        box-shadow: 0 0 0 4px rgba(75, 108, 183, 0.12);
+      }
     }
   }
 
   button {
-    padding: 0.9rem;
-    background: #4b6cb7;
-    color: #fff;
-    font-size: 1.1rem;
+    padding: 0.85rem 1.2rem;
+    background: linear-gradient(135deg, var(--primary), var(--primary2));
+    color: white;
+    font-size: 1rem;
     border: none;
-    border-radius: 8px;
+    border-radius: 999px;
     cursor: pointer;
-    transition: background 0.3s;
+    font-weight: 700;
+    transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    box-shadow: 0 10px 22px rgba(75, 108, 183, 0.22);
+    margin-top: 1rem;
 
     &:hover {
-      background: #3f51b5;
+      transform: translateY(-1px);
+      filter: brightness(1.03);
+      box-shadow: 0 14px 28px rgba(75, 108, 183, 0.28);
+    }
+
+    &:active {
+      transform: translateY(0);
     }
 
     &:disabled {
-      background: #999;
+      opacity: 0.6;
       cursor: not-allowed;
+      transform: none;
     }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 4px rgba(75, 108, 183, 0.25), 0 10px 22px rgba(75, 108, 183, 0.22);
+    }
+  }
+
+  p {
+    color: var(--muted);
+    font-size: 0.95rem;
+    padding: 0.75rem 1rem;
+    background: rgba(75, 108, 183, 0.08);
+    border-radius: var(--radiusSm);
+    border-left: 3px solid var(--primary);
+    margin: 0;
   }
 }

@@ -199,11 +199,15 @@ const TherapistBooking = () => {
         end.setDate(end.getDate() + 6);
         const endDate = toISODate(end);
 
+        // Log availability for debugging
+        console.log('Therapist availability:', a);
+        console.log('Today is:', DAY_NAMES[today.getDay()]);
+
+        // Simplified query: only filter by therapistId and status
+        // Then filter date range in memory to avoid needing composite index
         const apptQ = query(
           collection(db, 'appointments'),
           where('therapistId', '==', therapist.id),
-          where('date', '>=', startDate),
-          where('date', '<=', endDate),
           where('status', 'in', ['confirmed', 'pending'])
         );
 
@@ -214,8 +218,12 @@ const TherapistBooking = () => {
         apptSnap.docs.forEach((d) => {
           const appt = d.data() as any;
           if (!appt.date || !appt.time) return;
-          if (!bookedByDate.has(appt.date)) bookedByDate.set(appt.date, new Set());
-          bookedByDate.get(appt.date)!.add(appt.time);
+          
+          // Only include appointments within the 7-day window
+          if (appt.date >= startDate && appt.date <= endDate) {
+            if (!bookedByDate.has(appt.date)) bookedByDate.set(appt.date, new Set());
+            bookedByDate.get(appt.date)!.add(appt.time);
+          }
         });
 
         const results: DaySlots[] = [];
@@ -227,12 +235,21 @@ const TherapistBooking = () => {
           const dateStr = toISODate(checkDate);
           const dayName = DAY_NAMES[checkDate.getDay()];
 
+          // Check if therapist has availability configured for this day
           const daySlotsRaw = a[dayName];
-          if (!daySlotsRaw || !Array.isArray(daySlotsRaw) || daySlotsRaw.length === 0) continue;
+          
+          console.log(`Checking ${dayName} (${dateStr}):`, daySlotsRaw);
+
+          if (!daySlotsRaw || !Array.isArray(daySlotsRaw) || daySlotsRaw.length === 0) {
+            console.log(`No availability for ${dayName}`);
+            continue;
+          }
 
           const allTimes = normalizeDaySlotsToTimes(daySlotsRaw as any);
           const booked = bookedByDate.get(dateStr) || new Set<string>();
           const free = allTimes.filter((t) => !booked.has(t));
+
+          console.log(`${dayName}: ${allTimes.length} total slots, ${booked.size} booked, ${free.length} free`);
 
           if (free.length > 0) {
             results.push({
@@ -242,10 +259,11 @@ const TherapistBooking = () => {
             });
           }
 
-          // show up to next 3 days with availability
-          if (results.length >= 3) break;
+          // show full week of availability
+          if (results.length >= 7) break;
         }
 
+        console.log('Final results:', results);
         setNextAvailableSlots(results);
 
         // If user hasn't picked anything yet, auto-preselect first available
@@ -357,25 +375,35 @@ const TherapistBooking = () => {
             <div className={styles.sessionInfo}>
               <h3>💼 Session Details</h3>
 
-              <div className={styles.detail}>
-                <span className={styles.label}>Duration:</span>
-                <span className={styles.value}>{therapist.sessionDuration || 60} minutes</span>
-              </div>
+              {therapist.sessionDuration && (
+                <div className={styles.detail}>
+                  <span className={styles.label}>Duration:</span>
+                  <span className={styles.value}>{therapist.sessionDuration} minutes</span>
+                </div>
+              )}
 
-              <div className={styles.detail}>
-                <span className={styles.label}>Format:</span>
-                <span className={styles.value}>{therapist.sessionType || 'Video Call'}</span>
-              </div>
+              {therapist.sessionType && (
+                <div className={styles.detail}>
+                  <span className={styles.label}>Format:</span>
+                  <span className={styles.value}>{therapist.sessionType}</span>
+                </div>
+              )}
 
-              <div className={styles.detail}>
-                <span className={styles.label}>Price:</span>
-                <span className={styles.value}>${therapist.sessionPrice || 100} per session</span>
-              </div>
+              {therapist.sessionPrice && (
+                <div className={styles.detail}>
+                  <span className={styles.label}>Price:</span>
+                  <span className={styles.value}>${therapist.sessionPrice} per session</span>
+                </div>
+              )}
+
+              {!therapist.sessionDuration && !therapist.sessionType && !therapist.sessionPrice && (
+                <p className={styles.noDetails}>Session details not yet configured by therapist.</p>
+              )}
             </div>
 
             {/* Slots-only booking */}
             <div className={styles.availabilitySection}>
-              <h3>⚡ Available Slots</h3>
+              <h3>⚡ Pick Your Time</h3>
 
               {slotsLoading ? (
                 <div className={styles.slotsLoading}>
@@ -384,30 +412,68 @@ const TherapistBooking = () => {
                   <p>Loading available times...</p>
                 </div>
               ) : nextAvailableSlots.length > 0 ? (
-                <div className={styles.availabilityGrid}>
-                  {nextAvailableSlots.map((day, index) => (
-                    <div key={index} className={styles.daySlots}>
-                      <h4>{day.dayName}</h4>
+                <>
+                  {/* Day picker */}
+                  <div className={styles.dayPickerRow}>
+                    {nextAvailableSlots.map((day, index) => {
+                      const dayDateStr = toISODate(day.date);
+                      const isSelectedDay = selectedDate === dayDateStr;
+                      const dayMonthStr = new Date(dayDateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                      
+                      return (
+                        <button
+                          key={index}
+                          type="button"
+                          className={`${styles.dayPicker} ${isSelectedDay ? styles.selectedDay : ''}`}
+                          onClick={() => {
+                            setSelectedDate(dayDateStr);
+                            // Auto-select first available time for this day
+                            setSelectedTime(day.slots[0]);
+                          }}
+                          title={day.dayName}
+                        >
+                          <div className={styles.dayPickerName}>{day.dayName}</div>
+                          <div className={styles.dayPickerDate}>{dayMonthStr}</div>
+                          <div className={styles.dayPickerCount}>{day.slots.length} times</div>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                      <div className={styles.slots}>
-                        {day.slots.map((slot) => {
-                          const isSelected = selectedDate === toISODate(day.date) && selectedTime === slot;
-                          return (
-                            <button
-                              key={slot}
-                              type="button"
-                              className={`${styles.timeSlot} ${isSelected ? styles.selectedSlot : ''}`}
-                              onClick={() => handlePickSlot(day.date, slot)}
-                              title={`Click to book ${day.dayName} at ${slot}`}
-                            >
-                              {slot}
-                            </button>
-                          );
-                        })}
-                      </div>
+                  {/* Times for selected day */}
+                  {nextAvailableSlots.length > 0 && (
+                    <div className={styles.selectedDayTimes}>
+                      {(() => {
+                        const selectedDaySlots = nextAvailableSlots.find(d => toISODate(d.date) === selectedDate);
+                        if (!selectedDaySlots) return null;
+
+                        return (
+                          <>
+                            <h4 className={styles.timesHeading}>
+                              Available times for <strong>{selectedDaySlots.dayName}</strong>
+                            </h4>
+                            <div className={styles.timesGrid}>
+                              {selectedDaySlots.slots.map((slot) => {
+                                const isSelected = selectedTime === slot;
+                                return (
+                                  <button
+                                    key={slot}
+                                    type="button"
+                                    className={`${styles.timeSlot} ${isSelected ? styles.selectedSlot : ''}`}
+                                    onClick={() => setSelectedTime(slot)}
+                                    title={`Book ${selectedDaySlots.dayName} at ${slot}`}
+                                  >
+                                    {slot}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </>
+                        );
+                      })()}
                     </div>
-                  ))}
-                </div>
+                  )}
+                </>
               ) : !therapist.availability || Object.keys(therapist.availability).length === 0 ? (
                 <p className={styles.noAvailability}>
                   ⚠️ This therapist hasn't set up their availability yet. Please check back later.
@@ -436,15 +502,26 @@ const TherapistBooking = () => {
               <span className={styles.confirmValue}>{therapist.name}</span>
             </div>
 
-            <div className={styles.confirmRow}>
-              <span className={styles.confirmLabel}>Type</span>
-              <span className={styles.confirmValue}>{therapist.sessionType || 'Video Call'}</span>
-            </div>
+            {therapist.sessionType && (
+              <div className={styles.confirmRow}>
+                <span className={styles.confirmLabel}>Type</span>
+                <span className={styles.confirmValue}>{therapist.sessionType}</span>
+              </div>
+            )}
 
-            <div className={styles.confirmRow}>
-              <span className={styles.confirmLabel}>Duration</span>
-              <span className={styles.confirmValue}>{therapist.sessionDuration || 60} min</span>
-            </div>
+            {therapist.sessionDuration && (
+              <div className={styles.confirmRow}>
+                <span className={styles.confirmLabel}>Duration</span>
+                <span className={styles.confirmValue}>{therapist.sessionDuration} min</span>
+              </div>
+            )}
+
+            {therapist.sessionPrice && (
+              <div className={styles.confirmRow}>
+                <span className={styles.confirmLabel}>Price</span>
+                <span className={styles.confirmValue}>${therapist.sessionPrice}</span>
+              </div>
+            )}
           </div>
 
           <button

@@ -1,34 +1,130 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { auth, db } from '../firebase';
-import { collection, addDoc, serverTimestamp, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
+import {
+  collection,
+  addDoc,
+  serverTimestamp,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where,
+} from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
 import styles from '../styles/TherapistBooking.module.scss';
+
+type AvailabilityRange = { start: string; end: string };
+type AvailabilityMap = Record<string, Array<string> | AvailabilityRange[]>;
+
+type Therapist = {
+  id: string;
+  name: string;
+  avatar?: string;
+  specialization?: string;
+  bio?: string;
+  availability?: AvailabilityMap;
+  sessionDuration?: number;
+  sessionType?: string;
+  sessionPrice?: number;
+};
+
+type Review = {
+  rating?: number;
+  review?: string;
+  createdAt?: any;
+};
+
+type DaySlots = {
+  date: Date;
+  dayName: string;
+  slots: string[];
+};
+
+const DAY_NAMES: Record<number, string> = {
+  0: 'Sunday',
+  1: 'Monday',
+  2: 'Tuesday',
+  3: 'Wednesday',
+  4: 'Thursday',
+  5: 'Friday',
+  6: 'Saturday',
+};
+
+const toISODate = (d: Date) => d.toISOString().split('T')[0];
+
+const timeToMinutes = (t: string) => {
+  const [h, m] = t.split(':').map(Number);
+  return h * 60 + m;
+};
+
+const expandRangesToSlots = (ranges: AvailabilityRange[]) => {
+  const result: string[] = [];
+  for (const r of ranges) {
+    if (!r?.start || !r?.end) continue;
+
+    const start = timeToMinutes(r.start);
+    const end = timeToMinutes(r.end);
+    if (Number.isNaN(start) || Number.isNaN(end) || end <= start) continue;
+
+    for (let mins = start; mins < end; mins += 30) {
+      const hh = String(Math.floor(mins / 60)).padStart(2, '0');
+      const mm = String(mins % 60).padStart(2, '0');
+      result.push(`${hh}:${mm}`);
+    }
+  }
+  return result;
+};
+
+const normalizeDaySlotsToTimes = (daySlots: Array<string> | AvailabilityRange[]) => {
+  if (!Array.isArray(daySlots) || daySlots.length === 0) return [];
+  const first: any = daySlots[0];
+
+  // Already string slots ["09:00","09:30"]
+  if (typeof first === 'string') return (daySlots as string[]).slice().sort();
+
+  // Ranges [{start,end}]
+  if (typeof first === 'object' && first?.start && first?.end) {
+    return expandRangesToSlots(daySlots as AvailabilityRange[]).slice().sort();
+  }
+
+  return [];
+};
 
 const TherapistBooking = () => {
   const { therapistId } = useParams();
   const navigate = useNavigate();
-  const [date, setDate] = useState('');
-  const [time, setTime] = useState('');
+  const [searchParams] = useSearchParams();
+
   const [loading, setLoading] = useState(false);
   const [user, setUser] = useState<any | null>(null);
-  const [therapist, setTherapist] = useState<any>(null);
-  const [availability, setAvailability] = useState<any>({});
-  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
-  const [ratings, setRatings] = useState<any[]>([]);
-  const [nextAvailableSlots, setNextAvailableSlots] = useState<any[]>([]);
 
+  const [therapist, setTherapist] = useState<Therapist | null>(null);
+  const [ratings, setRatings] = useState<Review[]>([]);
+  const [nextAvailableSlots, setNextAvailableSlots] = useState<DaySlots[]>([]);
+
+  // Selected slot (this replaces the date/time picker)
+  const [selectedDate, setSelectedDate] = useState<string>(''); // YYYY-MM-DD
+  const [selectedTime, setSelectedTime] = useState<string>(''); // HH:mm
+
+  // Auth guard
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
-      if (u) {
-        setUser(u);
-      } else {
-        navigate('/login');
-      }
+      if (u) setUser(u);
+      else navigate('/login');
     });
     return () => unsub();
   }, [navigate]);
 
+  // Prefill from query params: /booking/:id?date=YYYY-MM-DD&time=HH:mm
+  useEffect(() => {
+    const qpDate = searchParams.get('date');
+    const qpTime = searchParams.get('time');
+    if (qpDate) setSelectedDate(qpDate);
+    if (qpTime) setSelectedTime(qpTime);
+  }, [searchParams]);
+
+  // Fetch therapist
   useEffect(() => {
     if (!therapistId) return;
 
@@ -36,15 +132,15 @@ const TherapistBooking = () => {
       const therapistRef = doc(db, 'therapists', therapistId);
       const snap = await getDoc(therapistRef);
       if (snap.exists()) {
-        const data = snap.data();
+        const data = snap.data() as any;
         setTherapist({ id: snap.id, ...data });
-        setAvailability(data.availability || {});
       }
     };
 
-    fetchTherapist();
+    fetchTherapist().catch(console.error);
   }, [therapistId]);
 
+  // Fetch ratings
   useEffect(() => {
     if (!therapist?.id) return;
 
@@ -54,170 +150,159 @@ const TherapistBooking = () => {
         where('therapistId', '==', therapist.id)
       );
       const snapshot = await getDocs(reviewsQuery);
-      const docs = snapshot.docs.map(doc => doc.data());
+      const docs = snapshot.docs.map((d) => d.data() as Review);
       setRatings(docs);
     };
-    fetchRatings();
+
+    fetchRatings().catch(console.error);
   }, [therapist?.id]);
 
+  // Safe rating stats
+  const ratingStats = useMemo(() => {
+    const count = ratings.length;
+    if (!count) return { avg: 0, label: 'No ratings yet', count: 0 };
+    const avg = ratings.reduce((sum, r) => sum + (r.rating || 0), 0) / count;
+    return { avg, label: avg.toFixed(1), count };
+  }, [ratings]);
+
+  // Fetch next available slots (ONE query for booked appts across next 7 days)
   useEffect(() => {
     const fetchNextAvailableSlots = async () => {
-      if (!therapist?.availability || Object.keys(therapist.availability).length === 0) {
+      if (!therapist?.id) return;
+
+      const a = therapist.availability as AvailabilityMap | undefined;
+
+      if (!a || Object.keys(a).length === 0) {
         setNextAvailableSlots([]);
         return;
       }
 
-      const hasAnyConfiguredSlots = Object.values(therapist.availability).some((daySlots: any) =>
-        Array.isArray(daySlots) && daySlots.length > 0
+      const hasAnyConfigured = Object.keys(a).some((day) => {
+        const v = a[day];
+        return Array.isArray(v) && v.length > 0;
+      });
+
+      if (!hasAnyConfigured) {
+        setNextAvailableSlots([]);
+        return;
+      }
+
+      const today = new Date();
+      const startDate = toISODate(today);
+      const end = new Date(today);
+      end.setDate(end.getDate() + 6);
+      const endDate = toISODate(end);
+
+      const apptQ = query(
+        collection(db, 'appointments'),
+        where('therapistId', '==', therapist.id),
+        where('date', '>=', startDate),
+        where('date', '<=', endDate),
+        where('status', 'in', ['confirmed', 'pending'])
       );
 
-      if (!hasAnyConfiguredSlots) {
-        setNextAvailableSlots([]);
-        return;
-      }
+      const apptSnap = await getDocs(apptQ);
 
-      const slots = [];
-      const today = new Date();
+      // bookedByDate: date -> Set(time)
+      const bookedByDate = new Map<string, Set<string>>();
+      apptSnap.docs.forEach((d) => {
+        const appt = d.data() as any;
+        if (!appt.date || !appt.time) return;
+        if (!bookedByDate.has(appt.date)) bookedByDate.set(appt.date, new Set());
+        bookedByDate.get(appt.date)!.add(appt.time);
+      });
+
+      const results: DaySlots[] = [];
 
       for (let i = 0; i < 7; i++) {
         const checkDate = new Date(today);
         checkDate.setDate(today.getDate() + i);
 
-        const dayName = checkDate.toLocaleDateString('en-US', { weekday: 'long' });
-        const daySlots = therapist.availability[dayName] || [];
+        const dateStr = toISODate(checkDate);
+        const dayName = DAY_NAMES[checkDate.getDay()];
 
-        if (daySlots.length > 0) {
-          const dateStr = checkDate.toISOString().split('T')[0];
-          const appointmentsQuery = query(
-            collection(db, 'appointments'),
-            where('therapistId', '==', therapist.id),
-            where('date', '==', dateStr),
-            where('status', 'in', ['confirmed', 'pending'])
-          );
+        const daySlotsRaw = a[dayName];
+        if (!daySlotsRaw || !Array.isArray(daySlotsRaw) || daySlotsRaw.length === 0) continue;
 
-          const appointmentsSnap = await getDocs(appointmentsQuery);
-          const bookedTimes = appointmentsSnap.docs.map(doc => doc.data().time);
+        const allTimes = normalizeDaySlotsToTimes(daySlotsRaw as any);
+        const booked = bookedByDate.get(dateStr) || new Set<string>();
+        const free = allTimes.filter((t) => !booked.has(t));
 
-          const availableSlots = daySlots.flatMap((slot: any) => {
-            if (!slot.start || !slot.end) return [];
-
-            const [startHour, startMin] = slot.start.split(':').map(Number);
-            const [endHour, endMin] = slot.end.split(':').map(Number);
-
-            const slotTimes = [];
-            let currentHour = startHour;
-            let currentMin = startMin;
-
-            while (currentHour < endHour || (currentHour === endHour && currentMin < endMin)) {
-              const timeStr = `${currentHour.toString().padStart(2, '0')}:${currentMin.toString().padStart(2, '0')}`;
-              if (!bookedTimes.includes(timeStr)) {
-                slotTimes.push(timeStr);
-              }
-
-              currentMin += 30;
-              if (currentMin >= 60) {
-                currentMin = 0;
-                currentHour++;
-              }
-            }
-
-            return slotTimes.slice(0, 3);
+        if (free.length > 0) {
+          results.push({
+            date: checkDate,
+            dayName: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : dayName,
+            slots: free.slice(0, 14),
           });
-
-          if (availableSlots.length > 0) {
-            slots.push({
-              date: checkDate,
-              dayName: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : dayName,
-              slots: availableSlots
-            });
-          }
         }
 
-        if (slots.length >= 3) break;
+        // show up to next 3 days with availability
+        if (results.length >= 3) break;
       }
 
-      setNextAvailableSlots(slots);
+      setNextAvailableSlots(results);
+
+      // If user hasn't picked anything yet, auto-preselect first available
+      if (!selectedDate && !selectedTime && results.length > 0 && results[0].slots.length > 0) {
+        setSelectedDate(toISODate(results[0].date));
+        setSelectedTime(results[0].slots[0]);
+      }
     };
 
-    fetchNextAvailableSlots();
+    fetchNextAvailableSlots().catch(console.error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [therapist?.id, therapist?.availability]);
 
-  useEffect(() => {
-    if (!date || Object.keys(availability).length === 0) {
-      setAvailableSlots([]);
-      return;
-    }
+  const handlePickSlot = (d: Date, t: string) => {
+    setSelectedDate(toISODate(d));
+    setSelectedTime(t);
+  };
 
-    const selectedDate = new Date(date);
-    const dayName = selectedDate.toLocaleDateString('en-US', { weekday: 'long' });
-    const daySlots = availability[dayName] || [];
-
-    const slots: string[] = [];
-    daySlots.forEach((slot: any) => {
-      if (slot.start && slot.end) {
-        const [startHour, startMin] = slot.start.split(':').map(Number);
-        const [endHour, endMin] = slot.end.split(':').map(Number);
-
-        let currentHour = startHour;
-        let currentMin = startMin;
-
-        while (currentHour < endHour || (currentHour === endHour && currentMin < endMin)) {
-          const timeStr = `${currentHour.toString().padStart(2, '0')}:${currentMin.toString().padStart(2, '0')}`;
-          slots.push(timeStr);
-
-          currentMin += 30;
-          if (currentMin >= 60) {
-            currentMin = 0;
-            currentHour++;
-          }
-        }
-      }
-    });
-
-    setAvailableSlots(slots);
-  }, [date, availability]);
-
-  const handleBooking = async (e: React.FormEvent) => {
-    e.preventDefault();
-
+  const handleBooking = async () => {
     if (!user) {
       alert('You must be logged in to book.');
       return;
     }
 
-    if (!date || !time) {
-      alert('Please select a date and time.');
+    if (!therapistId) {
+      alert('Therapist not found.');
       return;
     }
 
-    if (!availableSlots.includes(time)) {
-      alert('Selected time is not available. Please choose from available slots.');
+    if (!selectedDate || !selectedTime) {
+      alert('Please select an available slot.');
       return;
     }
 
     setLoading(true);
 
-    await addDoc(collection(db, 'appointments'), {
-      therapistId,
-      userId: user.uid,
-      date,
-      time,
-      status: 'pending',
-      createdAt: serverTimestamp(),
-    });
+    try {
+      await addDoc(collection(db, 'appointments'), {
+        therapistId,
+        userId: user.uid,
+        date: selectedDate,
+        time: selectedTime,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+      });
 
-    setLoading(false);
-    alert('Session booked successfully!');
-    navigate('/dashboard');
+      alert('Session booked successfully!');
+      navigate('/dashboard');
+    } catch (err) {
+      console.error(err);
+      alert('Booking failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
-
-  const averageRating = ratings.length > 0
-    ? ratings.reduce((sum, r) => sum + (r.rating || 0), 0) / ratings.length
-    : 0;
 
   if (!therapist) {
     return <div className={styles.loading}>Loading therapist information...</div>;
   }
+
+  const selectedLabel = selectedDate && selectedTime
+    ? `${selectedDate} • ${selectedTime}`
+    : 'Pick a slot';
 
   return (
     <div className={styles.bookingPage}>
@@ -229,21 +314,24 @@ const TherapistBooking = () => {
       </div>
 
       <div className={styles.content}>
+        {/* Therapist Profile */}
         <div className={styles.therapistProfile}>
           <div className={styles.profileHeader}>
             <img
               src={therapist.avatar || 'https://via.placeholder.com/150'}
               alt={therapist.name}
               className={styles.avatar}
+              loading="lazy"
             />
             <div className={styles.headerInfo}>
               <h2>{therapist.name}</h2>
               <p className={styles.specialization}>{therapist.specialization}</p>
+
               <div className={styles.rating}>
-                <span className={styles.stars}>
-                  {'⭐'.repeat(Math.round(averageRating))}
+                <span className={styles.stars}>{'⭐'.repeat(Math.round(ratingStats.avg))}</span>
+                <span>
+                  {ratingStats.label} ({ratingStats.count} reviews)
                 </span>
-                <span>{averageRating.toFixed(1)} ({ratings.length} reviews)</span>
               </div>
             </div>
           </div>
@@ -254,96 +342,104 @@ const TherapistBooking = () => {
               <p>{therapist.bio}</p>
             </div>
 
-            <div className={styles.availabilitySection}>
-              <h3>📅 Next Available Times</h3>
-              {nextAvailableSlots.length > 0 ? (
-                <div className={styles.availabilityGrid}>
-                  {nextAvailableSlots.map((day, index) => (
-                    <div key={index} className={styles.daySlots}>
-                      <h4>{day.dayName}</h4>
-                      <div className={styles.slots}>
-                        {day.slots.slice(0, 4).map((slot: string, slotIndex: number) => (
-                          <span key={slotIndex} className={styles.timeSlot}>
-                            {slot}
-                          </span>
-                        ))}
-                        {day.slots.length > 4 && (
-                          <span className={styles.moreSlots}>+{day.slots.length - 4} more</span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : !therapist.availability || Object.keys(therapist.availability).length === 0 ? (
-                <p className={styles.noAvailability}>⚠️ This therapist hasn't set up their availability yet. Please check back later.</p>
-              ) : (
-                <p className={styles.noAvailability}>📅 No available slots in the next 7 days. All times are currently booked.</p>
-              )}
-            </div>
-
             <div className={styles.sessionInfo}>
               <h3>💼 Session Details</h3>
+
               <div className={styles.detail}>
                 <span className={styles.label}>Duration:</span>
                 <span className={styles.value}>{therapist.sessionDuration || 60} minutes</span>
               </div>
+
               <div className={styles.detail}>
                 <span className={styles.label}>Format:</span>
                 <span className={styles.value}>{therapist.sessionType || 'Video Call'}</span>
               </div>
+
               <div className={styles.detail}>
                 <span className={styles.label}>Price:</span>
                 <span className={styles.value}>${therapist.sessionPrice || 100} per session</span>
               </div>
             </div>
+
+            {/* Slots-only booking */}
+            <div className={styles.availabilitySection}>
+              <h3>⚡ Available Slots</h3>
+
+              {nextAvailableSlots.length > 0 ? (
+                <div className={styles.availabilityGrid}>
+                  {nextAvailableSlots.map((day, index) => (
+                    <div key={index} className={styles.daySlots}>
+                      <h4>{day.dayName}</h4>
+
+                      <div className={styles.slots}>
+                        {day.slots.map((slot) => {
+                          const isSelected = selectedDate === toISODate(day.date) && selectedTime === slot;
+                          return (
+                            <button
+                              key={slot}
+                              type="button"
+                              className={`${styles.timeSlot} ${isSelected ? styles.selectedSlot : ''}`}
+                              onClick={() => handlePickSlot(day.date, slot)}
+                            >
+                              {slot}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : !therapist.availability || Object.keys(therapist.availability).length === 0 ? (
+                <p className={styles.noAvailability}>
+                  ⚠️ This therapist hasn't set up their availability yet. Please check back later.
+                </p>
+              ) : (
+                <p className={styles.noAvailability}>
+                  📅 No available slots in the next 7 days. All times are currently booked.
+                </p>
+              )}
+            </div>
           </div>
         </div>
 
+        {/* Sticky confirm panel */}
         <div className={styles.bookingSection}>
-          <h3>Select Date & Time</h3>
-          <form onSubmit={handleBooking} className={styles.bookingForm}>
-            <div className={styles.formGroup}>
-              <label>Select Date:</label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                min={new Date().toISOString().split('T')[0]}
-                max={new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]}
-                required
-                className={styles.dateInput}
-              />
+          <h3>Confirm</h3>
+
+          <div className={styles.confirmBox}>
+            <div className={styles.confirmRow}>
+              <span className={styles.confirmLabel}>Selected</span>
+              <span className={styles.confirmValue}>{selectedLabel}</span>
             </div>
 
-            {date && availableSlots.length > 0 && (
-              <div className={styles.formGroup}>
-                <label>Select Time:</label>
-                <select
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                  required
-                  className={styles.timeSelect}
-                >
-                  <option value="">Choose a time</option>
-                  {availableSlots.map(slot => (
-                    <option key={slot} value={slot}>{slot}</option>
-                  ))}
-                </select>
-              </div>
-            )}
+            <div className={styles.confirmRow}>
+              <span className={styles.confirmLabel}>Therapist</span>
+              <span className={styles.confirmValue}>{therapist.name}</span>
+            </div>
 
-            {date && availableSlots.length === 0 && (
-              <p className={styles.noSlots}>No available slots for this date. Please select a different date.</p>
-            )}
+            <div className={styles.confirmRow}>
+              <span className={styles.confirmLabel}>Type</span>
+              <span className={styles.confirmValue}>{therapist.sessionType || 'Video Call'}</span>
+            </div>
 
-            <button
-              type="submit"
-              disabled={loading || !time}
-              className={styles.bookBtn}
-            >
-              {loading ? 'Booking...' : 'Confirm Booking'}
-            </button>
-          </form>
+            <div className={styles.confirmRow}>
+              <span className={styles.confirmLabel}>Duration</span>
+              <span className={styles.confirmValue}>{therapist.sessionDuration || 60} min</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={loading || !selectedDate || !selectedTime}
+            className={styles.bookBtn}
+            onClick={handleBooking}
+          >
+            {loading ? 'Booking...' : 'Confirm Booking'}
+          </button>
+
+          <p className={styles.disclaimer}>
+            Your booking will be created as <strong>pending</strong> until the therapist confirms.
+          </p>
         </div>
       </div>
     </div>

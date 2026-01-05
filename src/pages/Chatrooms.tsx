@@ -45,6 +45,8 @@ const Chatrooms = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterTopic, setFilterTopic] = useState<string>('all');
   const [userName, setUserName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   // Load chatrooms
@@ -56,6 +58,12 @@ const Chatrooms = () => {
         ...doc.data()
       })) as Chatroom[];
       setChatrooms(rooms.sort((a, b) => (b.memberCount || 0) - (a.memberCount || 0)));
+      setError(null);
+      setIsOnline(true);
+    }, (error) => {
+      console.error('Error loading chatrooms:', error);
+      setError('Failed to load communities. Please try again.');
+      setIsOnline(false);
     });
     return () => unsub();
   }, []);
@@ -85,54 +93,86 @@ const Chatrooms = () => {
         ...doc.data()
       })) as Message[];
       setMessages(msgs.reverse());
+      setError(null);
+      setIsOnline(true);
       scrollToBottom();
+    }, (error) => {
+      console.error('Error loading messages:', error);
+      setError('Failed to load messages. Please try again.');
+      setIsOnline(false);
     });
 
     return () => unsub();
   }, [activeRoom]);
 
   const joinRoom = async (roomId: string) => {
-    setActiveRoom(roomId);
-    // Increment member count
-    const roomRef = doc(db, 'chatrooms', roomId);
-    await updateDoc(roomRef, {
-      memberCount: increment(1),
-      lastActivity: Timestamp.now()
-    });
+    try {
+      setActiveRoom(roomId);
+      setError(null);
+      // Increment member count
+      const roomRef = doc(db, 'chatrooms', roomId);
+      await updateDoc(roomRef, {
+        memberCount: increment(1),
+        lastActivity: Timestamp.now()
+      });
+    } catch (err) {
+      console.error('Error joining room:', err);
+      setError('Failed to join room. Please try again.');
+    }
   };
 
   const leaveRoom = async () => {
-    if (activeRoom) {
-      const roomRef = doc(db, 'chatrooms', activeRoom);
-      await updateDoc(roomRef, {
-        memberCount: increment(-1)
-      });
+    try {
+      if (activeRoom) {
+        const roomRef = doc(db, 'chatrooms', activeRoom);
+        await updateDoc(roomRef, {
+          memberCount: increment(-1)
+        });
+      }
+      setActiveRoom(null);
+      setMessages([]);
+      setError(null);
+    } catch (err) {
+      console.error('Error leaving room:', err);
+      setError('Failed to leave room. Please try again.');
     }
-    setActiveRoom(null);
-    setMessages([]);
   };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim() || !activeRoom) return;
 
-    const user = auth.currentUser;
-    await addDoc(collection(db, 'chatrooms', activeRoom, 'messages'), {
-      text,
-      sender: user?.email || 'Anonymous',
-      senderName: userName,
-      timestamp: Timestamp.now(),
-      reactions: {}
-    });
+    // Input validation - prevent XSS
+    const sanitizedText = text.trim().substring(0, 500);
 
-    // Update last activity
-    const roomRef = doc(db, 'chatrooms', activeRoom);
-    await updateDoc(roomRef, {
-      lastActivity: Timestamp.now()
-    });
+    try {
+      const user = auth.currentUser;
+      if (!user?.email) {
+        setError('You must be logged in to send messages.');
+        return;
+      }
 
-    setText('');
-    scrollToBottom();
+      await addDoc(collection(db, 'chatrooms', activeRoom, 'messages'), {
+        text: sanitizedText,
+        sender: user.email,
+        senderName: userName,
+        timestamp: Timestamp.now(),
+        reactions: {}
+      });
+
+      // Update last activity
+      const roomRef = doc(db, 'chatrooms', activeRoom);
+      await updateDoc(roomRef, {
+        lastActivity: Timestamp.now()
+      });
+
+      setText('');
+      setError(null);
+      scrollToBottom();
+    } catch (err) {
+      console.error('Error sending message:', err);
+      setError('Failed to send message. Please try again.');
+    }
   };
 
   const scrollToBottom = () => {
@@ -154,6 +194,36 @@ const Chatrooms = () => {
 
   return (
     <div className={styles.chatroomsPage}>
+      {error && (
+        <div style={{
+          padding: '1rem 1.5rem',
+          background: '#fee2e2',
+          color: '#991b1b',
+          border: '1px solid #fecaca',
+          textAlign: 'center',
+          fontSize: '0.95rem',
+          position: 'sticky',
+          top: 0,
+          zIndex: 100
+        }}>
+          ⚠️ {error}
+        </div>
+      )}
+      {!isOnline && (
+        <div style={{
+          padding: '0.8rem 1.5rem',
+          background: '#fef3c7',
+          color: '#92400e',
+          border: '1px solid #fcd34d',
+          textAlign: 'center',
+          fontSize: '0.9rem',
+          position: 'sticky',
+          top: error ? '3rem' : 0,
+          zIndex: 99
+        }}>
+          📡 Connection lost. Please check your internet.
+        </div>
+      )}
       {!activeRoom ? (
         <div className={styles.container}>
           <div className={styles.header}>

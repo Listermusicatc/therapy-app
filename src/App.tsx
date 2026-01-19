@@ -8,6 +8,7 @@ import Journal from './pages/Journal';
 import Appointments from './pages/Appointments';
 import Booking from './pages/Booking';
 import CalendarCallback from './pages/CalendarCallback';
+import Settings from './pages/Settings';
 import AuthWrapper from './components/AuthWrapper';
 import RoleGuard from './components/RoleGuard';
 import { ToastProvider, useToast } from './context/ToastContext';
@@ -121,6 +122,7 @@ function App() {
                   <Route path="messages" element={<Chatrooms />} />
                   <Route path="journal" element={<Journal />} />
                   <Route path="find-therapists" element={<Therapists />} />
+                  <Route path="settings" element={<Settings />} />
                 </Route>
               </Route>
 

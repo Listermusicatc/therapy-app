@@ -505,63 +505,66 @@ const TherapistAvailability = () => {
 
   if (loading) {
     return (
-      <div className={styles.availabilityContainer}>
+      <div className={styles.page}>
         <div className={styles.header}>
-          <h2>🕒 Set Your Availability</h2>
-          <p>Loading your availability settings...</p>
+          <div className={styles.headerContent}>
+            <h1>🕒 Set Your Availability</h1>
+            <p>Loading your availability settings...</p>
+          </div>
         </div>
-        <div className={styles.loadingSkeleton}>
-          <div className={styles.skeletonCard}></div>
-          <div className={styles.skeletonCard}></div>
-          <div className={styles.skeletonCard}></div>
+        <div className={styles.container}>
+          <div className={styles.loadingSkeleton}>
+            <div className={styles.skeletonCard}></div>
+            <div className={styles.skeletonCard}></div>
+            <div className={styles.skeletonCard}></div>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className={styles.availabilityContainer} onPointerLeave={endDrag}>
+    <div className={styles.page} onPointerLeave={endDrag}>
       <div className={styles.header}>
-        <div className={styles.titleRow}>
-          <h2>🕒 Set Your Availability</h2>
-          <div className={styles.statsPill}>
-            <span><strong>{totalSelected}</strong> slots selected</span>
-          </div>
-        </div>
-
-        <p>
-          <strong>💡 How to use:</strong> Click/tap any cell to toggle availability. 
-          <strong> Drag</strong> across multiple cells for quick selection. 
-          <strong> Shift+Click</strong> to select a range within the same day. 
-          Use <strong>Ctrl/Cmd+Z</strong> to undo and <strong>Ctrl/Cmd+Y</strong> to redo.
-        </p>
-
-        <div className={styles.metaRow}>
-          <div className={styles.timezone}>
-            <strong>Timezone:</strong> {timezone}
-          </div>
-          {statusMsg && <div className={styles.status}>{statusMsg}</div>}
+        <div className={styles.headerContent}>
+          <h1>🕒 Set Your Availability</h1>
+          <p>Manage your schedule and let clients book sessions with you</p>
         </div>
       </div>
+
+      <div className={styles.container}>
+        <div className={styles.infoCard}>
+          <div className={styles.infoTop}>
+            <span className={styles.infoTitle}>How to use</span>
+            <span className={styles.infoPill}>{totalSelected} slots selected</span>
+          </div>
+          <p className={styles.infoText}>
+            Click any cell to toggle availability. Drag across multiple cells for quick selection. Use <strong>Ctrl/Cmd+Z</strong> to undo.
+          </p>
+          <div className={styles.infoMeta}>
+            <span>📍 Timezone: <strong>{timezone}</strong></span>
+            {statusMsg && <span className={styles.statusMsg}>{statusMsg}</span>}
+          </div>
+        </div>
 
       <div className={styles.presets}>
         <h3>Quick Presets</h3>
         <div className={styles.presetButtons}>
-          <button type="button" onClick={() => applyPreset('weekdays')}>📅 Weekdays (9–5)</button>
-          <button type="button" onClick={() => applyPreset('weekends')}>🌴 Weekends (10–3)</button>
-          <button type="button" onClick={() => applyPreset('mornings')}>☀️ Mornings (6–10 AM)</button>
-          <button type="button" onClick={() => applyPreset('afternoons')}>🌤️ Afternoons (12–5 PM)</button>
-          <button type="button" onClick={() => applyPreset('evenings')}>🌙 Evenings (6–9 PM)</button>
+          <button type="button" onClick={() => applyPreset('weekdays')}>📅 Weekdays</button>
+          <button type="button" onClick={() => applyPreset('weekends')}>🌴 Weekends</button>
+          <button type="button" onClick={() => applyPreset('mornings')}>☀️ Mornings</button>
+          <button type="button" onClick={() => applyPreset('afternoons')}>🌤️ Afternoons</button>
+          <button type="button" onClick={() => applyPreset('evenings')}>🌙 Evenings</button>
           <button type="button" onClick={selectBusinessHours}>💼 Business Hours</button>
           <button type="button" onClick={selectAll}>✅ Select All</button>
           <button type="button" onClick={undo} disabled={historyIndex <= 0} title="Undo (Ctrl+Z)">↩️ Undo</button>
           <button type="button" onClick={redo} disabled={historyIndex >= history.length - 1} title="Redo (Ctrl+Y)">↪️ Redo</button>
-          <button type="button" className={styles.dangerBtn} onClick={() => applyPreset('clear')}>🗑️ Clear All</button>
+          <button type="button" className={styles.dangerBtn} onClick={() => applyPreset('clear')}>🗑️ Clear</button>
         </div>
       </div>
 
       {totalSelected > 0 && (
-        <div className={styles.summary}>
+        <div className={styles.summarySection}>
           <h3>📊 Availability Summary</h3>
           <div className={styles.summaryGrid}>
             <div className={styles.summaryCard}>
@@ -585,7 +588,7 @@ const TherapistAvailability = () => {
           </div>
           {peakHours.length > 0 && (
             <div className={styles.peakInfo}>
-              <strong>⏰ Peak availability hours:</strong> {peakHours.map(h => `${h}:00`).join(', ')}
+              <strong>⏰ Peak hours:</strong> {peakHours.map(h => `${h}:00`).join(', ')}
             </div>
           )}
         </div>
@@ -716,6 +719,7 @@ const TherapistAvailability = () => {
         <button className={styles.saveBtn} onClick={handleSave} disabled={saving}>
           {saving ? '💾 Saving...' : '💾 Save Availability'}
         </button>
+      </div>
       </div>
 
       {showScrollTop && (

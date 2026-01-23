@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { doc, updateDoc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import styles from '../styles/TherapistAvailability.module.scss';
 
@@ -38,6 +38,9 @@ type AvailabilitySlots = Partial<Record<Day, TimeSlot[]>>;
 
 const SLOT_MINUTES = 30;
 
+const isTimeSlot = (t: string): t is TimeSlot =>
+  (timeSlots as readonly string[]).includes(t);
+
 function timeToMinutes(t: string) {
   const [h, m] = t.split(':').map(Number);
   return h * 60 + m;
@@ -51,30 +54,24 @@ function minutesToTime(mins: number) {
 
 function normalizeSlots(slots: string[]): TimeSlot[] {
   const set = new Set(slots);
-  // keep only valid slots + sorted
   return Array.from(set)
-    .filter((t): t is TimeSlot => (timeSlots as readonly string[]).includes(t))
+    .filter(isTimeSlot)
     .sort((a, b) => timeToMinutes(a) - timeToMinutes(b));
 }
 
 function rangesToSlots(ranges: TimeRange[]): TimeSlot[] {
   const out: string[] = [];
-
   for (const r of ranges) {
     const start = timeToMinutes(r.start);
     const end = timeToMinutes(r.end);
-
-    for (let t = start; t < end; t += SLOT_MINUTES) {
-      out.push(minutesToTime(t));
-    }
+    for (let t = start; t < end; t += SLOT_MINUTES) out.push(minutesToTime(t));
   }
-
   return normalizeSlots(out);
 }
 
 function slotsToRanges(slots: TimeSlot[]): TimeRange[] {
   const sorted = [...slots].sort((a, b) => timeToMinutes(a) - timeToMinutes(b));
-  if (sorted.length === 0) return [];
+  if (!sorted.length) return [];
 
   const ranges: TimeRange[] = [];
   let start = timeToMinutes(sorted[0]);
@@ -83,7 +80,6 @@ function slotsToRanges(slots: TimeSlot[]): TimeRange[] {
   for (let i = 1; i < sorted.length; i++) {
     const cur = timeToMinutes(sorted[i]);
     if (cur - prev > SLOT_MINUTES) {
-      // close range at prev + 30
       ranges.push({ start: minutesToTime(start), end: minutesToTime(prev + SLOT_MINUTES) });
       start = cur;
     }
@@ -98,6 +94,18 @@ function clampNumber(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
 }
 
+function safeInt(v: string, fallback: number) {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function cloneAvailability(a: AvailabilitySlots): AvailabilitySlots {
+  // deep enough for our structure
+  const out: AvailabilitySlots = {};
+  for (const [k, v] of Object.entries(a)) out[k as Day] = v ? [...v] as TimeSlot[] : undefined;
+  return out;
+}
+
 const TherapistAvailability = () => {
   const [availability, setAvailability] = useState<AvailabilitySlots>({});
   const [sessionType, setSessionType] = useState('Video Call');
@@ -109,50 +117,58 @@ const TherapistAvailability = () => {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [showScrollTop, setShowScrollTop] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
 
-  // Undo/Redo functionality
+  // History (undo/redo)
   const [history, setHistory] = useState<AvailabilitySlots[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
 
-  // Drag selection state
+  // Drag selection
   const isPointerDownRef = useRef(false);
   const dragModeRef = useRef<'add' | 'remove' | null>(null);
-  const touchedRef = useRef<Set<string>>(new Set()); // avoid toggling same cell repeatedly
+  const touchedRef = useRef<Set<string>>(new Set());
   const lastClickedRef = useRef<{ day: Day; time: TimeSlot } | null>(null);
 
+  // batch commit for drag
+  const dragStartedRef = useRef(false);
+  const changedDuringDragRef = useRef(false);
+
+  // status timeout
+  const statusTimerRef = useRef<number | null>(null);
+
+  // toolbar copy
+  const [copyFrom, setCopyFrom] = useState<Day>('Monday');
+  const [copyTo, setCopyTo] = useState<'All Days' | 'Weekdays' | 'Weekends' | Day>('Weekdays');
+
+  const showStatus = useCallback((msg: string) => {
+    setStatusMsg(msg);
+    if (statusTimerRef.current) window.clearTimeout(statusTimerRef.current);
+    statusTimerRef.current = window.setTimeout(() => setStatusMsg(null), 2200);
+  }, []);
+
+  const pushHistory = useCallback((next: AvailabilitySlots) => {
+    setHistory(prev => {
+      const trimmed = prev.slice(0, historyIndex + 1);
+      return [...trimmed, cloneAvailability(next)];
+    });
+    setHistoryIndex(i => i + 1);
+  }, [historyIndex]);
+
+  const applyAvailability = useCallback((next: AvailabilitySlots, opts?: { push?: boolean; msg?: string }) => {
+    setAvailability(next);
+    if (opts?.push) pushHistory(next);
+    if (opts?.msg) showStatus(opts.msg);
+  }, [pushHistory, showStatus]);
+
+  // Derived metrics
   const totalSelected = useMemo(() => {
     return Object.values(availability).reduce((acc, slots) => acc + (slots?.length ?? 0), 0);
   }, [availability]);
 
-  const estimatedWeeklyHours = useMemo(() => {
-    return (totalSelected * SLOT_MINUTES) / 60;
-  }, [totalSelected]);
-
-  const dayCounts = useMemo(() => {
-    const counts: Record<Day, number> = {} as any;
-    daysOfWeek.forEach(day => {
-      counts[day] = availability[day]?.length ?? 0;
-    });
-    return counts;
-  }, [availability]);
-
-  const mostAvailableDay = useMemo(() => {
-    let maxDay: Day | null = null;
-    let maxCount = 0;
-    daysOfWeek.forEach(day => {
-      const count = dayCounts[day];
-      if (count > maxCount) {
-        maxCount = count;
-        maxDay = day;
-      }
-    });
-    return maxDay;
-  }, [dayCounts]);
+  const estimatedWeeklyHours = useMemo(() => (totalSelected * SLOT_MINUTES) / 60, [totalSelected]);
 
   const peakHours = useMemo(() => {
     const hourCounts: Record<string, number> = {};
-    
     Object.values(availability).forEach(slots => {
       slots?.forEach(slot => {
         const hour = slot.split(':')[0];
@@ -160,20 +176,13 @@ const TherapistAvailability = () => {
       });
     });
 
-    const sortedHours = Object.entries(hourCounts)
+    return Object.entries(hourCounts)
       .sort(([, a], [, b]) => b - a)
       .slice(0, 3)
-      .map(([hour]) => hour);
-
-    return sortedHours;
+      .map(([h]) => h);
   }, [availability]);
 
-  const showStatus = useCallback((msg: string) => {
-    setStatusMsg(msg);
-    window.clearTimeout((showStatus as any)._t);
-    (showStatus as any)._t = window.setTimeout(() => setStatusMsg(null), 2200);
-  }, []);
-
+  // Load from Firestore
   useEffect(() => {
     const loadAvailability = async () => {
       const user = auth.currentUser;
@@ -205,10 +214,20 @@ const TherapistAvailability = () => {
           setSessionDuration(data.sessionDuration || 60);
           setMaxSessions(data.maxSessionsPerDay || 5);
           setBufferTime(data.bufferTime ?? 15);
+
+          setHistory([cloneAvailability(slotAvailability)]);
+          setHistoryIndex(0);
+        } else {
+          setAvailability({});
+          setHistory([{}]);
+          setHistoryIndex(0);
         }
       } catch (e) {
         console.error(e);
         showStatus('Failed to load availability.');
+        setAvailability({});
+        setHistory([{}]);
+        setHistoryIndex(0);
       } finally {
         setLoading(false);
       }
@@ -217,45 +236,27 @@ const TherapistAvailability = () => {
     loadAvailability();
   }, [showStatus]);
 
-  const setSlot = useCallback((day: Day, time: TimeSlot, makeAvailable: boolean) => {
-    setAvailability(prev => {
-      const current = prev[day] ? [...prev[day]!] : [];
-      const has = current.includes(time);
+  // Utility operations
+  const setSlotIn = useCallback((base: AvailabilitySlots, day: Day, time: TimeSlot, makeAvailable: boolean) => {
+    const next = cloneAvailability(base);
+    const current = next[day] ? [...next[day]!] : [];
+    const has = current.includes(time);
 
-      if (makeAvailable && !has) current.push(time);
-      if (!makeAvailable && has) {
-        const idx = current.indexOf(time);
-        current.splice(idx, 1);
-      }
+    if (makeAvailable && !has) current.push(time);
+    if (!makeAvailable && has) current.splice(current.indexOf(time), 1);
 
-      const normalized = normalizeSlots(current);
-      const next: AvailabilitySlots = { ...prev };
-      if (normalized.length) next[day] = normalized;
-      else delete next[day];
+    const normalized = normalizeSlots(current);
+    if (normalized.length) next[day] = normalized;
+    else delete next[day];
 
-      // Save to history for undo/redo
-      setHistory(h => [...h.slice(0, historyIndex + 1), next]);
-      setHistoryIndex(i => i + 1);
-
-      return next;
-    });
-  }, [historyIndex]);
+    return next;
+  }, []);
 
   const toggleSlot = useCallback((day: Day, time: TimeSlot) => {
-    setAvailability(prev => {
-      const current = prev[day] ? [...prev[day]!] : [];
-      const has = current.includes(time);
-
-      const nextSlots = has ? current.filter(t => t !== time) : [...current, time];
-      const normalized = normalizeSlots(nextSlots);
-
-      const next: AvailabilitySlots = { ...prev };
-      if (normalized.length) next[day] = normalized;
-      else delete next[day];
-
-      return next;
-    });
-  }, []);
+    const isAvailable = availability[day]?.includes(time) ?? false;
+    const next = setSlotIn(availability, day, time, !isAvailable);
+    applyAvailability(next, { push: true });
+  }, [availability, applyAvailability, setSlotIn]);
 
   const selectRange = useCallback((day: Day, from: TimeSlot, to: TimeSlot, makeAvailable: boolean) => {
     const a = timeToMinutes(from);
@@ -263,29 +264,32 @@ const TherapistAvailability = () => {
     const start = Math.min(a, b);
     const end = Math.max(a, b);
 
+    let next = cloneAvailability(availability);
     for (const t of timeSlots) {
       const mins = timeToMinutes(t);
-      if (mins >= start && mins <= end) {
-        setSlot(day, t, makeAvailable);
-      }
+      if (mins >= start && mins <= end) next = setSlotIn(next, day, t, makeAvailable);
     }
-  }, [setSlot]);
 
+    applyAvailability(next, { push: true, msg: 'Range selected' });
+  }, [availability, applyAvailability, setSlotIn]);
+
+  // Drag handlers (paint)
   const onCellPointerDown = useCallback((day: Day, time: TimeSlot, e: React.PointerEvent) => {
     e.preventDefault();
     (e.currentTarget as HTMLDivElement).setPointerCapture?.(e.pointerId);
 
-    // SHIFT = range select from last click (same day)
+    // shift = range select
     if (e.shiftKey && lastClickedRef.current?.day === day) {
       const last = lastClickedRef.current.time;
-      // Decide mode based on the current cell: if it's already selected, remove range, else add
-      const isAvailable = availability[day]?.includes(time) ?? false;
-      selectRange(day, last, time, !isAvailable);
+      const isAvail = availability[day]?.includes(time) ?? false;
+      selectRange(day, last, time, !isAvail);
       lastClickedRef.current = { day, time };
       return;
     }
 
     isPointerDownRef.current = true;
+    dragStartedRef.current = true;
+    changedDuringDragRef.current = false;
     touchedRef.current = new Set();
 
     const isAvailable = availability[day]?.includes(time) ?? false;
@@ -294,9 +298,12 @@ const TherapistAvailability = () => {
     const key = `${day}|${time}`;
     touchedRef.current.add(key);
 
-    setSlot(day, time, dragModeRef.current === 'add');
+    const next = setSlotIn(availability, day, time, dragModeRef.current === 'add');
+    setAvailability(next);
+    changedDuringDragRef.current = true;
+
     lastClickedRef.current = { day, time };
-  }, [availability, selectRange, setSlot]);
+  }, [availability, selectRange, setSlotIn]);
 
   const onCellPointerEnter = useCallback((day: Day, time: TimeSlot) => {
     if (!isPointerDownRef.current || !dragModeRef.current) return;
@@ -305,14 +312,28 @@ const TherapistAvailability = () => {
     if (touchedRef.current.has(key)) return;
     touchedRef.current.add(key);
 
-    setSlot(day, time, dragModeRef.current === 'add');
-  }, [setSlot]);
+    setAvailability(prev => {
+      const next = setSlotIn(prev, day, time, dragModeRef.current === 'add');
+      return next;
+    });
+
+    changedDuringDragRef.current = true;
+  }, [setSlotIn]);
 
   const endDrag = useCallback(() => {
+    if (!dragStartedRef.current) return;
+
     isPointerDownRef.current = false;
     dragModeRef.current = null;
     touchedRef.current = new Set();
-  }, []);
+
+    if (changedDuringDragRef.current) {
+      pushHistory(availability);
+    }
+
+    dragStartedRef.current = false;
+    changedDuringDragRef.current = false;
+  }, [availability, pushHistory]);
 
   useEffect(() => {
     const up = () => endDrag();
@@ -324,30 +345,12 @@ const TherapistAvailability = () => {
     };
   }, [endDrag]);
 
-  const copyDay = useCallback((fromDay: Day, toDay: Day) => {
-    setAvailability(prev => {
-      const next: AvailabilitySlots = { ...prev };
-      const from = prev[fromDay] ? [...prev[fromDay]!] : [];
-      if (from.length) next[toDay] = normalizeSlots(from);
-      else delete next[toDay];
-      return next;
-    });
-    showStatus(`Copied ${fromDay} → ${toDay}`);
-  }, [showStatus]);
-
-  const clearDay = useCallback((day: Day) => {
-    setAvailability(prev => {
-      const next: AvailabilitySlots = { ...prev };
-      delete next[day];
-      return next;
-    });
-  }, []);
-
+  // Presets
   const applyPreset = useCallback((preset: 'weekdays' | 'weekends' | 'evenings' | 'mornings' | 'afternoons' | 'allDay' | 'clear') => {
-    const newAvailability: AvailabilitySlots = {};
+    const next: AvailabilitySlots = {};
 
     const setMany = (day: Day, slots: TimeSlot[]) => {
-      newAvailability[day] = normalizeSlots(slots);
+      next[day] = normalizeSlots(slots);
     };
 
     if (preset === 'weekdays') {
@@ -366,108 +369,105 @@ const TherapistAvailability = () => {
     }
 
     if (preset === 'evenings') {
-      daysOfWeek.forEach(day => {
-        setMany(day, ['18:00','18:30','19:00','19:30','20:00','20:30']);
-      });
+      daysOfWeek.forEach(day => setMany(day, ['18:00','18:30','19:00','19:30','20:00','20:30']));
     }
 
     if (preset === 'mornings') {
-      daysOfWeek.forEach(day => {
-        setMany(day, ['06:00','06:30','07:00','07:30','08:00','08:30','09:00','09:30']);
-      });
+      daysOfWeek.forEach(day => setMany(day, ['06:00','06:30','07:00','07:30','08:00','08:30','09:00','09:30']));
     }
 
     if (preset === 'afternoons') {
-      daysOfWeek.forEach(day => {
-        setMany(day, ['12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30']);
-      });
+      daysOfWeek.forEach(day => setMany(day, ['12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30']));
     }
 
     if (preset === 'allDay') {
-      daysOfWeek.forEach(day => {
-        setMany(day, timeSlots as unknown as TimeSlot[]);
-      });
+      daysOfWeek.forEach(day => setMany(day, [...timeSlots] as TimeSlot[]));
     }
 
-    if (preset === 'clear') {
-      // leave empty
-    }
-
-    setAvailability(newAvailability);
-    showStatus(
-      preset === 'clear' ? 'Cleared all availability' : `Applied preset: ${preset}`
-    );
-  }, [showStatus]);
-
-  const selectAll = useCallback(() => {
-    const newAvailability: AvailabilitySlots = {};
-    daysOfWeek.forEach(day => {
-      newAvailability[day] = [...timeSlots] as TimeSlot[];
+    applyAvailability(next, {
+      push: true,
+      msg: preset === 'clear' ? 'Cleared availability' : `Applied: ${preset}`,
     });
-    setAvailability(newAvailability);
-    showStatus('Selected all time slots');
-  }, [showStatus]);
+  }, [applyAvailability]);
 
   const selectBusinessHours = useCallback(() => {
-    const newAvailability: AvailabilitySlots = {};
     const businessSlots = [
       '09:00','09:30','10:00','10:30','11:00','11:30',
       '12:00','12:30','13:00','13:30','14:00','14:30',
       '15:00','15:30','16:00','16:30','17:00'
     ] as TimeSlot[];
-    
-    (['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as Day[]).forEach(day => {
-      newAvailability[day] = businessSlots;
-    });
-    setAvailability(newAvailability);
-    showStatus('Applied business hours (9 AM - 5 PM, Mon-Fri)');
-  }, [showStatus]);
 
-  const undo = useCallback(() => {
-    if (historyIndex > 0) {
-      setHistoryIndex(historyIndex - 1);
-      setAvailability(history[historyIndex - 1]);
-      showStatus('Undo');
+    const next: AvailabilitySlots = {};
+    (['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as Day[]).forEach(day => {
+      next[day] = businessSlots;
+    });
+
+    applyAvailability(next, { push: true, msg: 'Applied business hours' });
+  }, [applyAvailability]);
+
+  // Copy toolbar
+  const handleCopy = useCallback(() => {
+    const fromSlots = availability[copyFrom] ? [...availability[copyFrom]!] : [];
+
+    const next = cloneAvailability(availability);
+    const applyTo = (d: Day) => {
+      if (fromSlots.length) next[d] = normalizeSlots(fromSlots);
+      else delete next[d];
+    };
+
+    if (copyTo === 'All Days') {
+      daysOfWeek.forEach(applyTo);
+    } else if (copyTo === 'Weekdays') {
+      (['Monday','Tuesday','Wednesday','Thursday','Friday'] as Day[]).forEach(applyTo);
+    } else if (copyTo === 'Weekends') {
+      (['Saturday','Sunday'] as Day[]).forEach(applyTo);
+    } else {
+      applyTo(copyTo);
     }
-  }, [historyIndex, history, showStatus]);
+
+    applyAvailability(next, { push: true, msg: `Copied ${copyFrom} → ${copyTo}` });
+  }, [availability, copyFrom, copyTo, applyAvailability]);
+
+  const handleClearDay = useCallback((day: Day) => {
+    const next = cloneAvailability(availability);
+    delete next[day];
+    applyAvailability(next, { push: true, msg: `Cleared ${day}` });
+  }, [availability, applyAvailability]);
+
+  // Undo/redo
+  const undo = useCallback(() => {
+    if (historyIndex <= 0) return;
+    const nextIndex = historyIndex - 1;
+    setHistoryIndex(nextIndex);
+    setAvailability(cloneAvailability(history[nextIndex]));
+    showStatus('Undo');
+  }, [history, historyIndex, showStatus]);
 
   const redo = useCallback(() => {
-    if (historyIndex < history.length - 1) {
-      setHistoryIndex(historyIndex + 1);
-      setAvailability(history[historyIndex + 1]);
-      showStatus('Redo');
-    }
-  }, [historyIndex, history, showStatus]);
+    if (historyIndex >= history.length - 1) return;
+    const nextIndex = historyIndex + 1;
+    setHistoryIndex(nextIndex);
+    setAvailability(cloneAvailability(history[nextIndex]));
+    showStatus('Redo');
+  }, [history, historyIndex, showStatus]);
 
-  // Keyboard shortcuts
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const isMod = e.ctrlKey || e.metaKey;
+      if (!isMod) return;
+
+      if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
         undo();
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+      } else if (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey)) {
         e.preventDefault();
         redo();
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [undo, redo]);
-
-  // Scroll to top button
-  useEffect(() => {
-    const handleScroll = () => {
-      setShowScrollTop(window.scrollY > 400);
-    };
-
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
 
   const handleSave = async () => {
     const user = auth.currentUser;
@@ -478,10 +478,9 @@ const TherapistAvailability = () => {
 
     try {
       const timeRanges: AvailabilityRanges = {};
-
       for (const day of daysOfWeek) {
         const slots = availability[day];
-        if (!slots || slots.length === 0) continue;
+        if (!slots?.length) continue;
         timeRanges[day] = slotsToRanges(slots);
       }
 
@@ -494,7 +493,7 @@ const TherapistAvailability = () => {
         bufferTime,
       });
 
-      showStatus('Availability saved ✅');
+      showStatus('Saved ✅');
     } catch (e) {
       console.error(e);
       showStatus('Save failed. Try again.');
@@ -506,227 +505,227 @@ const TherapistAvailability = () => {
   if (loading) {
     return (
       <div className={styles.page}>
-        <div className={styles.header}>
-          <div className={styles.headerContent}>
-            <h1>🕒 Set Your Availability</h1>
-            <p>Loading your availability settings...</p>
-          </div>
-        </div>
         <div className={styles.container}>
           <div className={styles.loadingSkeleton}>
-            <div className={styles.skeletonCard}></div>
-            <div className={styles.skeletonCard}></div>
-            <div className={styles.skeletonCard}></div>
+            <div className={styles.skeletonCard} />
+            <div className={styles.skeletonCard} />
+            <div className={styles.skeletonCard} />
           </div>
         </div>
       </div>
     );
   }
 
+  const sessionsPossible = Math.floor((totalSelected * SLOT_MINUTES) / sessionDuration);
+
   return (
     <div className={styles.page} onPointerLeave={endDrag}>
-      <div className={styles.header}>
-        <div className={styles.headerContent}>
-          <h1>🕒 Set Your Availability</h1>
-          <p>Manage your schedule and let clients book sessions with you</p>
-        </div>
-      </div>
-
       <div className={styles.container}>
-        <div className={styles.infoCard}>
-          <div className={styles.infoTop}>
-            <span className={styles.infoTitle}>How to use</span>
-            <span className={styles.infoPill}>{totalSelected} slots selected</span>
+        {/* Sticky top bar */}
+        <div className={styles.topBar}>
+          <div className={styles.topLeft}>
+            <div className={styles.titleBlock}>
+              <h1>Availability</h1>
+              <p>Click to toggle, drag to paint. Shift selects a range.</p>
+            </div>
+
+            <div className={styles.pills}>
+              <span className={styles.pillStrong}>{totalSelected} selected</span>
+              <span className={styles.pill}>TZ: {timezone}</span>
+              {statusMsg && <span className={styles.pillStatus}>{statusMsg}</span>}
+            </div>
           </div>
-          <p className={styles.infoText}>
-            Click any cell to toggle availability. Drag across multiple cells for quick selection. Use <strong>Ctrl/Cmd+Z</strong> to undo.
-          </p>
-          <div className={styles.infoMeta}>
-            <span>📍 Timezone: <strong>{timezone}</strong></span>
-            {statusMsg && <span className={styles.statusMsg}>{statusMsg}</span>}
+
+          <div className={styles.topActions}>
+            <button type="button" className={styles.softBtn} onClick={undo} disabled={historyIndex <= 0}>
+              ↩ Undo
+            </button>
+            <button type="button" className={styles.softBtn} onClick={redo} disabled={historyIndex >= history.length - 1}>
+              ↪ Redo
+            </button>
+            <button type="button" className={styles.primaryBtn} onClick={handleSave} disabled={saving}>
+              {saving ? 'Saving…' : 'Save'}
+            </button>
           </div>
         </div>
 
-      <div className={styles.presets}>
-        <h3>Quick Presets</h3>
-        <div className={styles.presetButtons}>
-          <button type="button" onClick={() => applyPreset('weekdays')}>📅 Weekdays</button>
-          <button type="button" onClick={() => applyPreset('weekends')}>🌴 Weekends</button>
-          <button type="button" onClick={() => applyPreset('mornings')}>☀️ Mornings</button>
-          <button type="button" onClick={() => applyPreset('afternoons')}>🌤️ Afternoons</button>
-          <button type="button" onClick={() => applyPreset('evenings')}>🌙 Evenings</button>
-          <button type="button" onClick={selectBusinessHours}>💼 Business Hours</button>
-          <button type="button" onClick={selectAll}>✅ Select All</button>
-          <button type="button" onClick={undo} disabled={historyIndex <= 0} title="Undo (Ctrl+Z)">↩️ Undo</button>
-          <button type="button" onClick={redo} disabled={historyIndex >= history.length - 1} title="Redo (Ctrl+Y)">↪️ Redo</button>
-          <button type="button" className={styles.dangerBtn} onClick={() => applyPreset('clear')}>🗑️ Clear</button>
-        </div>
-      </div>
-
-      {totalSelected > 0 && (
-        <div className={styles.summarySection}>
-          <h3>📊 Availability Summary</h3>
-          <div className={styles.summaryGrid}>
-            <div className={styles.summaryCard}>
-              <div className={styles.summaryLabel}>Total Slots</div>
-              <div className={styles.summaryValue}>{totalSelected}</div>
-            </div>
-            <div className={styles.summaryCard}>
-              <div className={styles.summaryLabel}>Weekly Hours</div>
-              <div className={styles.summaryValue}>{estimatedWeeklyHours.toFixed(1)}h</div>
-            </div>
-            <div className={styles.summaryCard}>
-              <div className={styles.summaryLabel}>Potential Sessions</div>
-              <div className={styles.summaryValue}>
-                {Math.floor((totalSelected * SLOT_MINUTES) / sessionDuration)}
-              </div>
-            </div>
-            <div className={styles.summaryCard}>
-              <div className={styles.summaryLabel}>Days Available</div>
-              <div className={styles.summaryValue}>{Object.keys(availability).length}</div>
-            </div>
-          </div>
-          {peakHours.length > 0 && (
-            <div className={styles.peakInfo}>
-              <strong>⏰ Peak hours:</strong> {peakHours.map(h => `${h}:00`).join(', ')}
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className={styles.calendar} role="grid" aria-label="Weekly availability grid">
-        <div className={styles.timeColumn}>
-          <div className={styles.timeHeader}>Time</div>
-          {timeSlots.map(time => (
-            <div key={time} className={styles.timeSlot}>
-              {time}
-            </div>
-          ))}
-        </div>
-
-        {daysOfWeek.map(day => (
-          <div key={day} className={styles.dayColumn} role="rowgroup" aria-label={day}>
-            <div className={`${styles.dayHeader} ${day === mostAvailableDay ? styles.mostAvailable : ''}`}>
-              <span>{day} {day === mostAvailableDay && dayCounts[day] > 0 ? '⭐' : ''}</span>
-
-              <div className={styles.dayActions}>
-                <label className={styles.copyWrap}>
-                  <span className={styles.srOnly}>Copy {day} to</span>
-                  <select
-                    defaultValue=""
-                    onChange={(e) => {
-                      const v = e.target.value as Day | '';
-                      if (!v) return;
-                      copyDay(day, v);
-                      e.currentTarget.value = '';
-                    }}
-                  >
-                    <option value="" disabled>Copy to…</option>
-                    {daysOfWeek.filter(d => d !== day).map(d => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <button type="button" onClick={() => clearDay(day)} className={styles.iconBtn} aria-label={`Clear ${day}`}>
-                  ✕
-                </button>
-              </div>
+        {/* Presets row */}
+        <div className={styles.presets}>
+          <div className={styles.presetRow}>
+            <div className={styles.chips}>
+              <button type="button" onClick={() => applyPreset('weekdays')}>Weekdays</button>
+              <button type="button" onClick={() => applyPreset('weekends')}>Weekends</button>
+              <button type="button" onClick={() => applyPreset('mornings')}>Mornings</button>
+              <button type="button" onClick={() => applyPreset('afternoons')}>Afternoons</button>
+              <button type="button" onClick={() => applyPreset('evenings')}>Evenings</button>
+              <button type="button" onClick={selectBusinessHours}>Business</button>
+              <button type="button" onClick={() => applyPreset('allDay')}>All day</button>
+              <button type="button" className={styles.dangerBtn} onClick={() => applyPreset('clear')}>Clear</button>
             </div>
 
-            {timeSlots.map(time => {
-              const isAvailable = availability[day]?.includes(time) ?? false;
-
-              return (
-                <div
-                  key={time}
-                  role="gridcell"
-                  aria-selected={isAvailable}
-                  aria-label={`${day} ${time}`}
-                  className={`${styles.timeCell} ${isAvailable ? styles.available : ''}`}
-                  onClick={() => toggleSlot(day, time)}
-                  onPointerDown={(e) => onCellPointerDown(day, time, e)}
-                  onPointerEnter={() => onCellPointerEnter(day, time)}
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      toggleSlot(day, time);
-                    }
-                  }}
-                >
-                  {isAvailable && '✓'}
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-
-      <div className={styles.settings}>
-        <h3>Session Settings</h3>
-
-        <div className={styles.settingsGrid}>
-          <label>
-            Session Type
-            <select value={sessionType} onChange={(e) => setSessionType(e.target.value)}>
-              <option>Video Call</option>
-              <option>Audio Call</option>
-              <option>Text Chat</option>
-              <option>In-Person</option>
-            </select>
-          </label>
-
-          <label>
-            Session Duration
-            <select
-              value={sessionDuration}
-              onChange={(e) => setSessionDuration(parseInt(e.target.value, 10))}
+            <button
+              type="button"
+              className={styles.linkBtn}
+              onClick={() => setShowSummary(v => !v)}
             >
-              <option value={30}>30 minutes</option>
-              <option value={45}>45 minutes</option>
-              <option value={60}>1 hour</option>
-              <option value={90}>1.5 hours</option>
-              <option value={120}>2 hours</option>
-            </select>
-          </label>
-
-          <label>
-            Max Sessions / Day
-            <input
-              type="number"
-              min={1}
-              max={20}
-              value={maxSessions}
-              onChange={(e) => setMaxSessions(parseInt(e.target.value || '1', 10))}
-            />
-          </label>
-
-          <label>
-            Buffer Time
-            <select value={bufferTime} onChange={(e) => setBufferTime(parseInt(e.target.value, 10))}>
-              <option value={0}>No buffer</option>
-              <option value={10}>10 minutes</option>
-              <option value={15}>15 minutes</option>
-              <option value={30}>30 minutes</option>
-            </select>
-            <small>Time between appointments for breaks</small>
-          </label>
+              {showSummary ? 'Hide summary' : 'View summary'}
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div className={styles.saveSection}>
-        <button className={styles.saveBtn} onClick={handleSave} disabled={saving}>
-          {saving ? '💾 Saving...' : '💾 Save Availability'}
-        </button>
-      </div>
-      </div>
+        {/* Optional summary */}
+        {showSummary && totalSelected > 0 && (
+          <div className={styles.summarySection}>
+            <div className={styles.summaryGrid}>
+              <div className={styles.summaryCard}>
+                <div className={styles.summaryLabel}>Weekly</div>
+                <div className={styles.summaryValue}>{estimatedWeeklyHours.toFixed(1)}h</div>
+              </div>
+              <div className={styles.summaryCard}>
+                <div className={styles.summaryLabel}>Sessions</div>
+                <div className={styles.summaryValue}>{sessionsPossible}</div>
+              </div>
+              <div className={styles.summaryCard}>
+                <div className={styles.summaryLabel}>Days active</div>
+                <div className={styles.summaryValue}>{Object.keys(availability).length}</div>
+              </div>
+              <div className={styles.summaryCard}>
+                <div className={styles.summaryLabel}>Peak</div>
+                <div className={styles.summaryValue}>
+                  {peakHours.length ? peakHours.map(h => `${h}:00`).join(', ') : '—'}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
-      {showScrollTop && (
-        <button className={styles.scrollTopBtn} onClick={scrollToTop} aria-label="Scroll to top">
-          ⬆️
-        </button>
-      )}
+        {/* Calendar tools */}
+        <div className={styles.calendarTools}>
+          <div className={styles.toolGroup}>
+            <span className={styles.toolLabel}>Copy</span>
+            <select value={copyFrom} onChange={(e) => setCopyFrom(e.target.value as Day)}>
+              {daysOfWeek.map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
+
+            <span className={styles.toolLabel}>to</span>
+            <select value={copyTo} onChange={(e) => setCopyTo(e.target.value as any)}>
+              <option value="Weekdays">Weekdays</option>
+              <option value="Weekends">Weekends</option>
+              <option value="All Days">All Days</option>
+              <optgroup label="Specific day">
+                {daysOfWeek.map(d => <option key={d} value={d}>{d}</option>)}
+              </optgroup>
+            </select>
+
+            <button type="button" className={styles.softBtn} onClick={handleCopy}>
+              Apply
+            </button>
+          </div>
+
+          <div className={styles.toolGroup}>
+            <span className={styles.toolLabel}>Clear</span>
+            <select defaultValue="Monday" onChange={(e) => handleClearDay(e.target.value as Day)}>
+              {daysOfWeek.map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </div>
+        </div>
+
+        {/* Calendar */}
+        <div className={styles.calendarWrap}>
+          <div className={styles.calendar} role="grid" aria-label="Weekly availability grid">
+            <div className={styles.timeColumn}>
+              <div className={styles.timeHeader}>Time</div>
+              {timeSlots.map(time => (
+                <div key={time} className={styles.timeSlot}>{time}</div>
+              ))}
+            </div>
+
+            {daysOfWeek.map(day => (
+              <div key={day} className={styles.dayColumn} role="rowgroup" aria-label={day}>
+                <div className={styles.dayHeader}>
+                  <span>{day}</span>
+                </div>
+
+                {timeSlots.map(time => {
+                  const isAvailable = availability[day]?.includes(time) ?? false;
+
+                  return (
+                    <div
+                      key={time}
+                      role="gridcell"
+                      aria-selected={isAvailable}
+                      aria-label={`${day} ${time}`}
+                      className={`${styles.timeCell} ${isAvailable ? styles.available : ''}`}
+                      onClick={() => toggleSlot(day, time)}
+                      onPointerDown={(e) => onCellPointerDown(day, time, e)}
+                      onPointerEnter={() => onCellPointerEnter(day, time)}
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          toggleSlot(day, time);
+                        }
+                      }}
+                    >
+                      <span className={styles.check}>{isAvailable ? '✓' : ''}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Settings (collapsed by default = simpler UX) */}
+        <details className={styles.settings}>
+          <summary className={styles.settingsSummary}>Session settings</summary>
+
+          <div className={styles.settingsGrid}>
+            <label>
+              Session Type
+              <select value={sessionType} onChange={(e) => setSessionType(e.target.value)}>
+                <option>Video Call</option>
+                <option>Audio Call</option>
+                <option>Text Chat</option>
+                <option>In-Person</option>
+              </select>
+            </label>
+
+            <label>
+              Duration
+              <select value={sessionDuration} onChange={(e) => setSessionDuration(safeInt(e.target.value, 60))}>
+                <option value={30}>30 minutes</option>
+                <option value={45}>45 minutes</option>
+                <option value={60}>1 hour</option>
+                <option value={90}>1.5 hours</option>
+                <option value={120}>2 hours</option>
+              </select>
+            </label>
+
+            <label>
+              Max Sessions / Day
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={maxSessions}
+                onChange={(e) => setMaxSessions(safeInt(e.target.value, 5))}
+              />
+            </label>
+
+            <label>
+              Buffer Time
+              <select value={bufferTime} onChange={(e) => setBufferTime(safeInt(e.target.value, 15))}>
+                <option value={0}>No buffer</option>
+                <option value={10}>10 minutes</option>
+                <option value={15}>15 minutes</option>
+                <option value={30}>30 minutes</option>
+              </select>
+              <small>Break time between sessions</small>
+            </label>
+          </div>
+        </details>
+      </div>
     </div>
   );
 };
